@@ -1,6 +1,6 @@
 ---
 name: use-kept-site
-description: Read websites saved by website-keeper (folders with page.md, page.html, meta.json, elements.json, guide.md, screenshot.png) as input for building features, answering questions or writing browser automation. Use when the user points at a keeps/ or Downloads/website-keeper/ folder, a .keep.json file, or asks to work from a saved page.
+description: Read websites saved by website-keeper (folders with page.md, page.html, meta.json, elements.json, guide.md, screenshot.png, page.pdf) as input for building features, answering questions or writing browser automation. Use when the user points at a keeps/ or Downloads/website-keeper/ folder, a .keep.json file, or asks to work from a saved page.
 ---
 
 # Use a kept site
@@ -17,7 +17,8 @@ description: Read websites saved by website-keeper (folders with page.md, page.h
    so you can choose what to load. If it is missing, run `node cli/keeper.js index <folder>`.
 2. Pick files by task:
    - Understanding or summarising content: `page.md`.
-   - Rebuilding or extending the UI: `page.html` and `screenshot.png`.
+   - Rebuilding or extending the UI: `page.html` and `screenshot.png` (the whole page, top to
+     bottom). When the screenshot is too tall to read clearly, use `page.pdf` if it exists.
    - Automating the page (Playwright, Puppeteer, userscripts): `guide.md` when it exists. It says
      what each component is for, the steps of each task and what to be careful with. Otherwise
      read `elements.json`: `region`, `heading` and `form` say where a component sits. Use the

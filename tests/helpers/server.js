@@ -81,6 +81,7 @@ const ROUTES = {
      <form id="clobber"><input name="children"><input name="closest"><input name="a"></form>
      <details><summary>Return policy</summary><p>Thirty days.</p></details></main>`
   ),
+  '/tall': page('Tall Page', '<main><h1>Tall Page</h1><div style="height:3000px;background:linear-gradient(#fff,#08c)"></div><p id="end">The end.</p></main>'),
   '/private/secret': page('Secret', '<main><h1>Secret</h1><p>Robots must not see this.</p></main>')
 };
 

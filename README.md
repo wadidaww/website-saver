@@ -16,11 +16,12 @@ keeps/
       elements.json     links, buttons, fields, widgets, tables and repeated items, each with a CSS selector
       guide.md          optional: an AI's explanation of what each component is for (keeper analyze)
       guide.json        the same guide for programs
-      screenshot.png
+      screenshot.png    picture of the whole page, top to bottom
+      page.pdf          optional: the whole page printed to PDF
 ```
 
 `page.md` is for reading, `elements.json` and `page.html` are for building against or automating
-the page, and `screenshot.png` shows what it looked like. The full format is in
+the page, and `screenshot.png` (or `page.pdf`) shows what it looked like. The full format is in
 [docs/format.md](docs/format.md).
 
 ## The three tools
@@ -40,12 +41,18 @@ All three run the same capture script (`src/capture/`), so their output is ident
 
 The page folder appears under `Downloads/website-keeper/<site>/<page>/`. **Copy as Markdown** puts
 `page.md` on the clipboard instead, ready to paste into a chat. The popup lets you turn off the
-HTML, elements or screenshot, and choose how the Markdown is made.
+HTML, elements or screenshot, add a PDF, and choose how the Markdown is made.
 
 Notes:
 
 - The extension only touches a page when you ask it to. It has no access to other tabs.
-- The screenshot covers the visible part of the page. The CLI takes full-page screenshots.
+- The screenshot covers the whole page, top to bottom, and **PDF of the whole page** adds
+  `page.pdf`. Both use Chrome's page debugger, so the first time you keep a page Chrome asks to
+  allow "Access the page debugger backend", and it shows a "started debugging this browser" bar
+  for the second or two the capture takes. If you say no, the screenshot shows only the visible
+  part of the page and no PDF is made. The page is never scrolled or changed.
+- The keyboard shortcut cannot ask for that permission. Use the popup once first.
+- A screenshot stops at about 16,000 pixels of height. For longer pages use the PDF.
 - If Chrome is set to "Ask where to save each file", it will ask once per file. Turn that off in
   `chrome://settings/downloads` for one-click saving.
 - Run `keeper index ~/Downloads/website-keeper` to build `index.md` for pages saved this way.
@@ -82,7 +89,8 @@ Useful options (see `keeper --help` for all of them):
   article-like pages and keeps the whole visible page otherwise.
 - `--max-pages`, `--max-depth`, `--delay`, `--include <regex>`, `--exclude <regex>` shape a crawl.
 - `--storage-state <file>` reuses a saved Playwright login for pages behind a sign-in.
-- `--no-html`, `--no-screenshot` skip those files.
+- `--no-html`, `--no-screenshot` skip those files. The screenshot is always the whole page.
+- `--pdf` also saves `page.pdf`, the whole page printed to PDF as it looks on screen.
 
 The crawler stays on the starting site, obeys `robots.txt` (override with `--ignore-robots`),
 pauses between pages, and skips downloads such as PDFs and images.
@@ -143,7 +151,8 @@ Install [Tampermonkey](https://www.tampermonkey.net/), then open
 
 - Point the assistant at `keeps/<site>/index.md` first. It lists every page with its size in tokens.
 - For reading or summarising, give it `page.md` files, or `site.md` for a whole small site.
-- For building a feature against a page, add `page.html` and `screenshot.png`.
+- For building a feature against a page, add `page.html` and `screenshot.png`. A very long
+  screenshot is hard for an AI to read; `page.pdf` splits the same page into pages it can read.
 - For browser automation or scraping, run `keeper analyze` first and give it `guide.md`. Without a
   guide, give it `elements.json`: every entry has a selector that matched exactly one element when
   the page was kept, plus the landmark and heading it sits under.

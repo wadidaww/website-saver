@@ -26,7 +26,8 @@ Options
   -o, --out <folder>        Where to keep pages (default: ./keeps)
       --content <mode>      Markdown content: auto, article or full (default: auto)
       --no-html             Skip page.html
-      --no-screenshot       Skip screenshot.png
+      --no-screenshot       Skip screenshot.png (a picture of the whole page)
+      --pdf                 Also save page.pdf, the whole page printed to PDF
       --wait <ms>           Extra wait after the page loads
       --timeout <ms>        Page load timeout (default: 30000)
       --storage-state <f>   Playwright storage state file, for pages behind a login
@@ -54,6 +55,7 @@ const OPTION_SPEC = {
   content: { type: 'string', default: 'auto' },
   'no-html': { type: 'boolean', default: false },
   'no-screenshot': { type: 'boolean', default: false },
+  pdf: { type: 'boolean', default: false },
   wait: { type: 'string' },
   timeout: { type: 'string' },
   'storage-state': { type: 'string' },
@@ -98,6 +100,7 @@ function captureOptions(values) {
     content: values.content,
     includeHtml: !values['no-html'],
     includeScreenshot: !values['no-screenshot'],
+    includePdf: values.pdf,
     wait: wholeNumber(values.wait, 'wait'),
     timeout: wholeNumber(values.timeout, 'timeout')
   };

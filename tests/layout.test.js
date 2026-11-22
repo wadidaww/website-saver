@@ -46,8 +46,9 @@ test('hostDir rejects URLs that are not http or https', () => {
 });
 
 test('bundleFiles lists page.md with front matter plus the optional files', () => {
-  const files = layout.bundleFiles(bundle({ screenshot: 'data:image/png;base64,AAAA' }));
-  assert.deepEqual(files.map((file) => file.name), ['page.md', 'meta.json', 'page.html', 'elements.json', 'screenshot.png']);
+  const files = layout.bundleFiles(bundle({ screenshot: 'data:image/png;base64,AAAA', pdf: 'data:application/pdf;base64,JVBERg==' }));
+  assert.deepEqual(files.map((file) => file.name), ['page.md', 'meta.json', 'page.html', 'elements.json', 'screenshot.png', 'page.pdf']);
+  assert.throws(() => layout.bundleFiles(bundle({ pdf: 'data:text/html;base64,PGI+' })), /pdf must be a PDF data URL/);
   assert.match(files[0].text, /^---\ntitle: "Intro: \\"quoted\\""\nurl: "https:\/\/example.com\/docs\/intro"/);
   assert.match(files[0].text, /---\n\n# Intro\n$/);
 });

@@ -66,6 +66,18 @@ async function takeScreenshot(page) {
   }
 }
 
+/** The whole page as one PDF, laid out as on screen rather than with the site's print styles. */
+async function printPdf(page) {
+  try {
+    await page.emulateMedia({ media: 'screen' });
+    const pdf = await page.pdf({ printBackground: true, format: 'A4' });
+    return `data:application/pdf;base64,${pdf.toString('base64')}`;
+  } catch (error) {
+    console.warn(`[keeper] PDF skipped (${error.message}). PDFs need the default headless browser.`);
+    return null;
+  }
+}
+
 /**
  * Load `url` in a fresh tab and capture it.
  * Returns the bundle described in docs/format.md.
@@ -92,9 +104,13 @@ async function capturePage(context, url, options = {}) {
     );
     // The script ran inside the page, so the page could have lied about its address. Use the browser's.
     const trusted = { ...bundle, meta: { ...bundle.meta, url: redactUrl(page.url()) } };
-    if (options.includeScreenshot === false) return trusted;
-    const screenshot = await takeScreenshot(page);
-    return { ...trusted, screenshot: `data:image/png;base64,${screenshot.toString('base64')}` };
+    const screenshot = options.includeScreenshot === false ? null : await takeScreenshot(page);
+    const pdf = options.includePdf ? await printPdf(page) : null;
+    return {
+      ...trusted,
+      ...(screenshot ? { screenshot: `data:image/png;base64,${screenshot.toString('base64')}` } : {}),
+      ...(pdf ? { pdf } : {})
+    };
   } finally {
     await page.close();
   }

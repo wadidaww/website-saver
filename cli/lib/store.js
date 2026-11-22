@@ -5,7 +5,7 @@ const path = require('node:path');
 const layout = require('../../src/shared/layout');
 
 const INDEX_FORMAT = 'website-keeper-index/1';
-const PAGE_FILE_NAMES = ['page.md', 'meta.json', 'page.html', 'elements.json', 'screenshot.png'];
+const PAGE_FILE_NAMES = ['page.md', 'meta.json', 'page.html', 'elements.json', 'screenshot.png', 'page.pdf'];
 const GUIDE_FILE_NAMES = ['guide.json', 'guide.md'];
 
 function assertInside(parent, child) {

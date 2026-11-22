@@ -8,8 +8,12 @@ const DEFAULT_OPTIONS = {
   content: 'auto',
   includeHtml: true,
   includeElements: true,
-  includeScreenshot: true
+  includeScreenshot: true,
+  includePdf: false
 };
+const DEBUGGER_PROTOCOL = '1.3';
+// Chrome cannot paint a single image taller than this many device pixels.
+const MAX_SCREENSHOT_DEVICE_PIXELS = 16000;
 const BADGE_CLEAR_MS = 4000;
 const DOWNLOAD_TIMEOUT_MS = 60000;
 const OFFSCREEN_PAGE = 'offscreen.html';
@@ -42,16 +46,68 @@ async function captureTab(tab, options) {
     const detail = injection && injection.error && injection.error.message;
     throw new Error(detail ? `The page could not be captured: ${detail}` : 'The page did not return a capture.');
   }
-  // captureVisibleTab photographs whichever tab is in front, so only use it when that is this tab.
   // Take the address from the browser rather than from anything the page can influence.
   const bundle = { ...injection.result, meta: { ...injection.result.meta, url: KeeperLayout.redactUrl(tab.url) } };
-  if (!options.includeScreenshot || !tab.active) return bundle;
+  return { ...bundle, ...(await captureImages(tab, options)) };
+}
+
+async function pixelRatio(tabId) {
+  const [injection] = await chrome.scripting.executeScript({ target: { tabId }, func: () => window.devicePixelRatio });
+  return (injection && Number(injection.result)) || 1;
+}
+
+/**
+ * Whole-page screenshot and PDF through the browser's own page debugger. This is the only way an
+ * extension can photograph beyond the visible area or print to PDF without scrolling the live page.
+ * Needs the optional "debugger" permission; Chrome shows a notice while it is attached.
+ */
+async function captureWholePage(tab, options) {
+  const target = { tabId: tab.id };
+  const ratio = await pixelRatio(tab.id);
+  await chrome.debugger.attach(target, DEBUGGER_PROTOCOL);
   try {
-    const screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-    return { ...bundle, screenshot };
+    const images = {};
+    if (options.includeScreenshot) {
+      const metrics = await chrome.debugger.sendCommand(target, 'Page.getLayoutMetrics');
+      const size = metrics.cssContentSize || metrics.contentSize;
+      const height = Math.min(Math.ceil(size.height), Math.floor(MAX_SCREENSHOT_DEVICE_PIXELS / ratio));
+      const shot = await chrome.debugger.sendCommand(target, 'Page.captureScreenshot', {
+        format: 'png',
+        captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width: Math.ceil(size.width), height, scale: 1 }
+      });
+      images.screenshot = `data:image/png;base64,${shot.data}`;
+    }
+    if (options.includePdf) {
+      // Print what is on screen, not the site's print stylesheet, which often hides parts of the page.
+      await chrome.debugger.sendCommand(target, 'Emulation.setEmulatedMedia', { media: 'screen' });
+      const printed = await chrome.debugger.sendCommand(target, 'Page.printToPDF', { printBackground: true });
+      await chrome.debugger.sendCommand(target, 'Emulation.setEmulatedMedia', { media: '' });
+      images.pdf = `data:application/pdf;base64,${printed.data}`;
+    }
+    return images;
+  } finally {
+    await chrome.debugger.detach(target).catch(() => {});
+  }
+}
+
+/** What the page looks like: the whole page when allowed, otherwise the visible area. */
+async function captureImages(tab, options) {
+  if (!options.includeScreenshot && !options.includePdf) return {};
+  if (await chrome.permissions.contains({ permissions: ['debugger'] })) {
+    try {
+      return await captureWholePage(tab, options);
+    } catch (error) {
+      console.warn('[website-keeper] whole-page capture failed, using the visible area:', error);
+    }
+  }
+  // captureVisibleTab photographs whichever tab is in front, so only use it when that is this tab.
+  if (!options.includeScreenshot || !tab.active) return {};
+  try {
+    return { screenshot: await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' }) };
   } catch (error) {
     console.warn('[website-keeper] screenshot skipped:', error);
-    return bundle;
+    return {};
   }
 }
 
@@ -145,7 +201,7 @@ async function keepTab(tabId) {
 async function markdownForTab(tabId) {
   const options = await loadOptions();
   const tab = await chrome.tabs.get(tabId);
-  const bundle = await captureTab(tab, { ...options, includeHtml: false, includeElements: false, includeScreenshot: false });
+  const bundle = await captureTab(tab, { ...options, includeHtml: false, includeElements: false, includeScreenshot: false, includePdf: false });
   const pageFile = KeeperLayout.bundleFiles(bundle).find((file) => file.name === 'page.md');
   return { markdown: pageFile.text, approxTokens: bundle.meta.stats.approxTokens };
 }

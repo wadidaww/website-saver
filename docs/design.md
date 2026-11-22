@@ -71,3 +71,12 @@ sentence escaped. Page content is untrusted, so it travels inside a randomly nam
 answer is constrained to a JSON Schema. The worst a hostile page can do is make the prose of its own
 guide wrong.
 
+## Whole-page screenshot and PDF in the extension
+
+An extension can photograph only the visible area unless it either scrolls the page and stitches
+the pieces, or uses the page debugger. Scrolling changes the live page, repeats sticky headers and
+cannot make a PDF, so the extension uses the debugger (`Page.captureScreenshot` beyond the viewport
+and `Page.printToPDF`). `debugger` is an optional permission, asked for on first use from the popup
+and attached only to the tab being kept, for the length of the capture. Without it the extension
+falls back to the visible area, so the install-time permissions stay as small as before.
+

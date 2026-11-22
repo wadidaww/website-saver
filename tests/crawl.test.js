@@ -61,6 +61,18 @@ test('crawl keeps every reachable same-site page and writes an index', async () 
   assert.match(fs.readFileSync(path.join(site, 'index.md'), 'utf8'), /\[Keeping Guide\]\(docs__guide\/page\.md\)/);
 });
 
+test('save --pdf adds the whole page as a PDF, and the screenshot covers the whole page', async () => {
+  const out = path.join(workDir, 'pdf');
+  await keeper('save', `${server.url}/tall`, '--out', out, '--pdf');
+  const pageDir = path.join(siteDir(out), 'tall');
+
+  assert.equal(fs.readFileSync(path.join(pageDir, 'page.pdf')).subarray(0, 5).toString(), '%PDF-');
+  assert.ok(fs.readFileSync(path.join(pageDir, 'screenshot.png')).readUInt32BE(20) >= 3000);
+
+  await keeper('save', `${server.url}/tall`, '--out', out);
+  assert.ok(!fs.existsSync(path.join(pageDir, 'page.pdf')), 'saving again without --pdf removes the old PDF');
+});
+
 test('crawl obeys robots.txt unless told to ignore it', async () => {
   const polite = path.join(workDir, 'crawl');
   const rude = path.join(workDir, 'rude');

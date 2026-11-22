@@ -111,6 +111,9 @@ ${html.slice(start)}`;
         if (bundle.screenshot != null && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(bundle.screenshot)) {
           throw new Error("Bundle screenshot must be a PNG data URL.");
         }
+        if (bundle.pdf != null && !/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/.test(bundle.pdf)) {
+          throw new Error("Bundle pdf must be a PDF data URL.");
+        }
         return bundle;
       }
       function bundleFiles(bundle) {
@@ -124,6 +127,7 @@ ${html.slice(start)}`;
         if (bundle.html) files.push({ name: "page.html", mime: "text/html", text: withSnapshotPolicy(bundle.html) });
         if (bundle.elements) files.push({ name: "elements.json", mime: "application/json", text: json(bundle.elements) });
         if (bundle.screenshot) files.push({ name: "screenshot.png", mime: "image/png", dataUrl: bundle.screenshot });
+        if (bundle.pdf) files.push({ name: "page.pdf", mime: "application/pdf", dataUrl: bundle.pdf });
         return files;
       }
       module.exports = {

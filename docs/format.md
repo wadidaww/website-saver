@@ -142,7 +142,15 @@ page cannot run code.
 
 ## `screenshot.png`
 
-Full page from the CLI, visible area from the extension. Not produced by the userscript.
+The whole page from top to bottom, from the CLI and from the extension. The extension falls back
+to the visible area when it was not allowed to use the page debugger, and stops at about 16,000
+pixels of height. Not produced by the userscript.
+
+## `page.pdf`
+
+Optional. The whole page printed to PDF with backgrounds, laid out with the screen styles rather
+than the site's print stylesheet. Written by `keeper save --pdf` / `keeper crawl --pdf` and by the
+extension when "PDF of the whole page" is on. Not produced by the userscript.
 
 ## `index.json`, `index.md`, `site.md`
 
@@ -156,7 +164,7 @@ same as a Markdown table. `site.md` joins every `page.md`, each introduced by
 The capture result as a single JSON object, produced by the userscript and read by `keeper unpack`:
 
 ```json
-{ "format": "website-keeper/1", "meta": {}, "markdown": "...", "html": "...", "elements": {}, "screenshot": "data:image/png;base64,..." }
+{ "format": "website-keeper/1", "meta": {}, "markdown": "...", "html": "...", "elements": {}, "screenshot": "data:image/png;base64,...", "pdf": "data:application/pdf;base64,..." }
 ```
 
-`html`, `elements` and `screenshot` are optional.
+`html`, `elements`, `screenshot` and `pdf` are optional.
