@@ -3142,19 +3142,33 @@ ${fence}
     }
   });
 
-  // src/capture/elements.js
-  var require_elements = __commonJS({
-    "src/capture/elements.js"(exports, module) {
+  // src/capture/selectors.js
+  var require_selectors = __commonJS({
+    "src/capture/selectors.js"(exports, module) {
       "use strict";
-      var { isHidden, absoluteUrl } = require_content();
-      var LIMITS = { links: 1e3, buttons: 300, fields: 300, forms: 50, headings: 300 };
       var MAX_TEXT_LENGTH = 160;
       var STABLE_ATTRIBUTES = ["data-testid", "data-test", "data-qa", "name", "aria-label"];
-      var BUTTON_SELECTOR = 'button, [role="button"], input[type="submit"], input[type="button"], input[type="reset"]';
-      var FIELD_SELECTOR = 'input:not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"]), select, textarea';
-      function shortText(value) {
+      function closest(element, selector) {
+        return window.Element.prototype.closest.call(element, selector);
+      }
+      function shortText(value, limit = MAX_TEXT_LENGTH) {
         const text = String(value || "").replace(/\s+/g, " ").trim();
-        return text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH)}\u2026` : text;
+        return text.length > limit ? `${text.slice(0, limit)}\u2026` : text;
+      }
+      var TYPED_SELECTOR = 'textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], [role="textbox"]';
+      var UNREAD_SELECTOR = `${TYPED_SELECTOR}, script, style, noscript, template, [hidden], [aria-hidden="true"]`;
+      function holdsTypedText(element) {
+        return element.matches(TYPED_SELECTOR) || element.isContentEditable === true;
+      }
+      function textOf(element) {
+        if (holdsTypedText(element)) return "";
+        if (!element.querySelector(UNREAD_SELECTOR)) return element.textContent;
+        const walker = element.ownerDocument.createTreeWalker(element, 4);
+        const parts = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.parentElement.closest(UNREAD_SELECTOR)) parts.push(node.nodeValue);
+        }
+        return parts.join("");
       }
       function isUnique(doc, selector) {
         try {
@@ -3194,18 +3208,242 @@ ${fence}
         }
         return parts.join(" > ");
       }
+      function classSelector(element) {
+        const escape = window.CSS.escape;
+        return element.tagName.toLowerCase() + Array.from(element.classList).map((name) => `.${escape(name)}`).join("");
+      }
+      module.exports = { closest, selectorFor, classSelector, nthOfType, shortText, textOf, holdsTypedText };
+    }
+  });
+
+  // src/capture/regions.js
+  var require_regions = __commonJS({
+    "src/capture/regions.js"(exports, module) {
+      "use strict";
+      var { isHidden, absoluteUrl } = require_content();
+      var { selectorFor, classSelector, nthOfType, shortText, textOf, holdsTypedText } = require_selectors();
+      var LIMITS = { tables: 50, lists: 30 };
+      var MIN_LIST_ITEMS = 3;
+      var MIN_ITEM_FIELDS = 2;
+      var MAX_ITEM_FIELDS = 8;
+      var MAX_TABLE_COLUMNS = 30;
+      var ITEMS_CHECKED = 10;
+      var FIELD_SHARE = 0.6;
+      var SAMPLE_LENGTH = 80;
+      var MAX_CANDIDATES = 200;
+      var MAX_ITEM_DESCENDANTS = 300;
+      function visible(element) {
+        return !isHidden(element, window) && !element.closest('[hidden], [aria-hidden="true"]');
+      }
+      function cellTexts(row) {
+        return Array.from(row.cells).slice(0, MAX_TABLE_COLUMNS).map((cell) => shortText(textOf(cell), SAMPLE_LENGTH));
+      }
+      var hasDataCell = (row) => Array.from(row.cells).some((cell) => cell.tagName === "TD");
+      function describeTable(table, where) {
+        const rows = Array.from(table.rows);
+        const inBody = table.tBodies.length > 0;
+        const dataRows = (inBody ? Array.from(table.tBodies).flatMap((body) => Array.from(body.rows)) : rows).filter(hasDataCell);
+        if (dataRows.length === 0) return null;
+        const headerRow = rows.find((row) => row.cells.length > 0 && !hasDataCell(row));
+        const selector = selectorFor(table);
+        return {
+          caption: shortText(table.caption ? textOf(table.caption) : table.getAttribute("aria-label")),
+          headers: headerRow ? cellTexts(headerRow) : [],
+          rows: dataRows.length,
+          sample: cellTexts(dataRows[0]),
+          selector,
+          rowSelector: `${selector} > ${inBody ? "tbody > " : ""}tr:has(> td)`,
+          ...where(table)
+        };
+      }
+      function collectTables(doc, where) {
+        const tables = Array.from(doc.querySelectorAll("table")).filter(visible).map((table) => describeTable(table, where)).filter(Boolean);
+        return { items: tables.slice(0, LIMITS.tables), total: tables.length };
+      }
+      function fieldValue(element, baseUrl) {
+        if (holdsTypedText(element) || element.closest("select, textarea")) return null;
+        if (element.tagName === "A" && element.getAttribute("href")) {
+          return { attribute: "href", sample: absoluteUrl(element.getAttribute("href"), baseUrl), text: shortText(textOf(element), SAMPLE_LENGTH) };
+        }
+        if (element.tagName === "IMG") {
+          return { attribute: "src", sample: absoluteUrl(element.getAttribute("src") || "", baseUrl), text: shortText(element.alt, SAMPLE_LENGTH) };
+        }
+        const ownText = Array.from(element.childNodes).some((node) => node.nodeType === 3 && node.nodeValue.trim());
+        return ownText ? { attribute: "text", sample: shortText(textOf(element), SAMPLE_LENGTH) } : null;
+      }
+      function relativePath(element, item) {
+        const parts = [];
+        for (let node = element; node && node !== item; node = node.parentElement) parts.unshift(nthOfType(node));
+        return `:scope > ${parts.join(" > ")}`;
+      }
+      function matchesOnce(item, selector) {
+        try {
+          return item.querySelectorAll(selector).length === 1;
+        } catch {
+          return false;
+        }
+      }
+      function itemFields(items, baseUrl) {
+        const [first] = items;
+        const checked = items.slice(0, ITEMS_CHECKED);
+        const fields = [];
+        for (const element of Array.from(first.querySelectorAll("*")).slice(0, MAX_ITEM_DESCENDANTS)) {
+          if (fields.length >= MAX_ITEM_FIELDS) break;
+          const value = fieldValue(element, baseUrl);
+          if (!value) continue;
+          const selector = [classSelector(element), relativePath(element, first)].find(
+            (candidate) => checked.filter((item) => matchesOnce(item, candidate)).length >= checked.length * FIELD_SHARE
+          );
+          if (selector) fields.push({ selector, ...value });
+        }
+        return fields;
+      }
+      function alikeChildren(container) {
+        const groups = /* @__PURE__ */ new Map();
+        for (const child of container.children) {
+          const key2 = classSelector(child);
+          if (!groups.has(key2)) groups.set(key2, []);
+          groups.get(key2).push(child);
+        }
+        const [key, items] = Array.from(groups).sort((a, b) => b[1].length - a[1].length)[0] || ["", []];
+        const shown = items.filter(visible);
+        return shown.length >= MIN_LIST_ITEMS ? { key, items: shown } : null;
+      }
+      function collectLists(doc, where) {
+        const candidates = [];
+        for (const container of doc.body.querySelectorAll("*")) {
+          if (container instanceof window.HTMLFormElement) continue;
+          try {
+            if (container.children.length < MIN_LIST_ITEMS || container.closest("table, select, svg")) continue;
+            const group = alikeChildren(container);
+            if (group) candidates.push({ container, ...group });
+          } catch {
+          }
+        }
+        candidates.sort((a, b) => b.items.length - a.items.length);
+        const taken = [];
+        for (const candidate of candidates.slice(0, MAX_CANDIDATES)) {
+          if (taken.some((list) => list.container.contains(candidate.container) || candidate.container.contains(list.container))) continue;
+          const fields = itemFields(candidate.items, doc.baseURI);
+          if (fields.length >= MIN_ITEM_FIELDS) taken.push({ ...candidate, fields });
+        }
+        const lists = taken.slice(0, LIMITS.lists).map((list) => {
+          const selector = selectorFor(list.container);
+          const itemSelector = `${selector} > ${list.key}`;
+          return { items: doc.querySelectorAll(itemSelector).length, selector, itemSelector, fields: list.fields, ...where(list.container) };
+        });
+        return { items: lists, total: taken.length };
+      }
+      module.exports = { collectTables, collectLists };
+    }
+  });
+
+  // src/capture/elements.js
+  var require_elements = __commonJS({
+    "src/capture/elements.js"(exports, module) {
+      "use strict";
+      var { isHidden, absoluteUrl } = require_content();
+      var { closest, selectorFor, shortText, textOf, holdsTypedText } = require_selectors();
+      var { collectTables, collectLists } = require_regions();
+      var LIMITS = { links: 1e3, buttons: 300, fields: 300, controls: 300, forms: 50, headings: 300 };
+      var HEADING_CONTEXT_LENGTH = 80;
+      var ATTRIBUTE_LENGTH = 60;
+      var BUTTON_SELECTOR = 'button, [role="button"], input[type="submit"], input[type="button"], input[type="reset"]';
+      var FIELD_SELECTOR = 'input:not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"]), select, textarea';
+      var CONTROL_SELECTOR = [
+        "summary",
+        '[role="tab"]',
+        '[role="menuitem"]',
+        '[role="switch"]',
+        '[role="checkbox"]',
+        '[role="radio"]',
+        '[role="combobox"]',
+        '[role="slider"]',
+        '[role="option"]',
+        '[role="textbox"]',
+        '[contenteditable="true"]',
+        "[aria-haspopup]",
+        "[onclick]"
+      ].join(", ");
+      var NATIVE_SELECTOR = `${BUTTON_SELECTOR}, ${FIELD_SELECTOR}, a[href]`;
+      var LANDMARK_SELECTOR = [
+        "nav",
+        "header",
+        "footer",
+        "main",
+        "aside",
+        "form",
+        "dialog",
+        '[role="dialog"]',
+        '[role="navigation"]',
+        '[role="search"]',
+        '[role="banner"]',
+        '[role="contentinfo"]',
+        '[role="tablist"]',
+        '[role="menu"]'
+      ].join(", ");
+      var ARIA_STATES = ["expanded", "haspopup", "controls", "pressed", "selected", "checked"];
+      var HEADING_TAG = /^H[1-6]$/;
+      var BUTTON_TYPES = ["submit", "button", "reset"];
       function labelFor(field) {
         const label = field.labels && field.labels[0];
         return shortText(
           label && label.textContent || field.getAttribute("aria-label") || field.getAttribute("placeholder") || ""
         );
       }
-      function collect(doc, selector, limit, describe) {
+      function headingIndex(doc) {
+        const index = /* @__PURE__ */ new Map();
+        let current = "";
+        doc.body.querySelectorAll("*").forEach((element) => {
+          if (HEADING_TAG.test(element.tagName)) current = shortText(textOf(element), HEADING_CONTEXT_LENGTH);
+          index.set(element, current);
+        });
+        return index;
+      }
+      function locator(doc) {
+        const headings = headingIndex(doc);
+        const formSelectors = /* @__PURE__ */ new Map();
+        const formSelector = (form) => {
+          if (!formSelectors.has(form)) formSelectors.set(form, selectorFor(form));
+          return formSelectors.get(form);
+        };
+        return (element) => {
+          const landmark = element.parentElement && closest(element.parentElement, LANDMARK_SELECTOR);
+          const form = element.form || closest(element, "form");
+          const place = {
+            region: landmark ? shortText(landmark.getAttribute("role"), ATTRIBUTE_LENGTH) || landmark.tagName.toLowerCase() : "",
+            heading: headings.get(element) || ""
+          };
+          return form ? { ...place, form: formSelector(form) } : place;
+        };
+      }
+      function ariaState(element) {
+        const entries = ARIA_STATES.map((name) => [name, shortText(element.getAttribute(`aria-${name}`), ATTRIBUTE_LENGTH)]).filter(([, value]) => value);
+        return entries.length > 0 ? { aria: Object.fromEntries(entries) } : {};
+      }
+      function buttonType(button) {
+        const declared = String(button.getAttribute("type") || "").toLowerCase();
+        if (BUTTON_TYPES.includes(declared)) return declared;
+        return button.tagName === "BUTTON" ? "submit" : "button";
+      }
+      function controlName(control) {
+        const label = control.getAttribute("aria-label") || control.title || control.getAttribute("aria-placeholder") || control.getAttribute("data-placeholder");
+        return shortText(holdsTypedText(control) ? label : label || textOf(control));
+      }
+      function guarded(work, fallback) {
+        try {
+          return work();
+        } catch {
+          return fallback;
+        }
+      }
+      function collect(doc, selector, limit, describe, keep = () => true) {
         const view = window;
         const visible = Array.from(doc.querySelectorAll(selector)).filter(
-          (element) => !isHidden(element, view) && !element.closest('[hidden], [aria-hidden="true"]')
+          (element) => guarded(() => keep(element) && !isHidden(element, view) && !closest(element, '[hidden], [aria-hidden="true"]'), false)
         );
-        return { items: visible.slice(0, limit).map(describe), total: visible.length };
+        const items = visible.slice(0, limit).map((element) => guarded(() => describe(element), null)).filter(Boolean);
+        return { items, total: visible.length };
       }
       function describeField(field) {
         const tag = field.tagName.toLowerCase();
@@ -3221,17 +3459,35 @@ ${fence}
         return { ...description, options: Array.from(field.options).map((option) => shortText(option.textContent)) };
       }
       function collectElements(doc) {
+        const where = locator(doc);
         const links = collect(doc, "a[href]", LIMITS.links, (link) => ({
-          text: shortText(link.textContent || link.getAttribute("aria-label")),
+          text: shortText(textOf(link) || link.getAttribute("aria-label")),
           href: absoluteUrl(link.getAttribute("href"), doc.baseURI),
-          selector: selectorFor(link)
+          selector: selectorFor(link),
+          ...where(link)
         }));
         const buttons = collect(doc, BUTTON_SELECTOR, LIMITS.buttons, (button) => ({
-          text: shortText(button.textContent || button.value || button.getAttribute("aria-label")),
+          text: shortText(button.getAttribute("aria-label") || textOf(button) || button.title),
+          type: buttonType(button),
           disabled: button.disabled === true,
-          selector: selectorFor(button)
+          selector: selectorFor(button),
+          ...where(button),
+          ...ariaState(button)
         }));
-        const fields = collect(doc, FIELD_SELECTOR, LIMITS.fields, describeField);
+        const fields = collect(doc, FIELD_SELECTOR, LIMITS.fields, (field) => ({ ...describeField(field), ...where(field) }));
+        const controls = collect(
+          doc,
+          CONTROL_SELECTOR,
+          LIMITS.controls,
+          (control) => ({
+            role: shortText(control.getAttribute("role"), ATTRIBUTE_LENGTH) || control.tagName.toLowerCase(),
+            text: controlName(control),
+            selector: selectorFor(control),
+            ...where(control),
+            ...ariaState(control)
+          }),
+          (control) => !control.matches(NATIVE_SELECTOR)
+        );
         const forms = collect(doc, "form", LIMITS.forms, (form) => ({
           action: absoluteUrl(form.getAttribute("action") || "", doc.baseURI),
           method: (form.getAttribute("method") || "get").toLowerCase(),
@@ -3240,9 +3496,18 @@ ${fence}
         }));
         const headings = collect(doc, "h1, h2, h3, h4, h5, h6", LIMITS.headings, (heading) => ({
           level: Number(heading.tagName.slice(1)),
-          text: shortText(heading.textContent)
+          text: shortText(textOf(heading))
         }));
-        const groups = { headings, links, buttons, fields, forms };
+        const groups = {
+          headings,
+          links,
+          buttons,
+          fields,
+          controls,
+          forms,
+          tables: collectTables(doc, where),
+          lists: collectLists(doc, where)
+        };
         const totals = Object.fromEntries(Object.entries(groups).map(([name, group]) => [name, group.total]));
         const items = Object.fromEntries(Object.entries(groups).map(([name, group]) => [name, group.items]));
         return { totals, ...items };

@@ -6,6 +6,7 @@ const layout = require('../../src/shared/layout');
 
 const INDEX_FORMAT = 'website-keeper-index/1';
 const PAGE_FILE_NAMES = ['page.md', 'meta.json', 'page.html', 'elements.json', 'screenshot.png'];
+const GUIDE_FILE_NAMES = ['guide.json', 'guide.md'];
 
 function assertInside(parent, child) {
   const relative = path.relative(path.resolve(parent), path.resolve(child));
@@ -26,7 +27,8 @@ async function writeBundle(outDir, bundle) {
   assertInside(outDir, directory);
   await fs.mkdir(directory, { recursive: true });
   // Re-saving with fewer files (for example --no-screenshot) must not leave an older copy behind.
-  const stale = PAGE_FILE_NAMES.filter((name) => !files.some((file) => file.name === name));
+  // A guide points into the elements.json it was written from, so it does not survive a re-save.
+  const stale = [...PAGE_FILE_NAMES, ...GUIDE_FILE_NAMES].filter((name) => !files.some((file) => file.name === name));
   await Promise.all(stale.map((name) => fs.rm(path.join(directory, name), { force: true })));
   await Promise.all(files.map((file) => fs.writeFile(path.join(directory, file.name), fileBuffer(file))));
   return directory;
@@ -71,7 +73,8 @@ function indexMarkdown(siteName, pages, generatedAt) {
     `${pages.length} kept pages, about ${totalTokens} tokens of Markdown. Index generated ${generatedAt}.`,
     '',
     'Each page folder holds `page.md` (content), `page.html` (rendered HTML), `meta.json`,',
-    '`elements.json` (links, buttons and forms with CSS selectors) and `screenshot.png`.',
+    '`elements.json` (links, buttons, forms and data regions with CSS selectors) and `screenshot.png`.',
+    'Pages analysed with `keeper analyze` also hold `guide.md`: what each component is for.',
     '',
     '| Page | URL | Tokens | Kept at |',
     '| --- | --- | --- | --- |',

@@ -37,7 +37,8 @@ is plain files with predictable names, sized and labelled so an assistant can de
 | `src/shared/layout.js` | Folder and file naming, bundle validation. Pure, no DOM or Node APIs |
 | `scripts/build.js` | Bundles the capture script with esbuild for each tool |
 | `extension/` | Manifest V3. The service worker injects the script on request, an offscreen page makes blob URLs, `chrome.downloads` writes the files |
-| `cli/` | `save`, `crawl`, `unpack`, `index`, `combine`. Breadth-first crawl with robots.txt, depth, page and scope limits |
+| `cli/` | `save`, `crawl`, `unpack`, `index`, `combine`, `analyze`. Breadth-first crawl with robots.txt, depth, page and scope limits |
+| `cli/lib/guide.js`, `cli/lib/analyze.js` | The AI guide. `guide.js` is pure: prompt, answer schema, joining the answer to the capture, Markdown. `analyze.js` reads the page folder and calls the Claude API |
 | `userscript/` | Tampermonkey menu commands for Markdown and bundle download |
 
 Readability and Turndown were adopted rather than hand-written: both are maintained, permissively
@@ -56,3 +57,17 @@ The build followed the workflow from the ECC repository:
 - `code-reviewer` and `security-reviewer` agents reviewed the result before the pull request.
   Their findings (crawl redirects, folder-name collisions, download races, saved-page script
   execution, robots.txt backtracking, address forging) were fixed and each has a regression test.
+
+## AI guide
+
+Capture stays deterministic: `elements.json` records what is there, where it sits (landmark,
+heading, form) and which regions hold data (tables, repeated items). Meaning is added afterwards by
+`keeper analyze`, so capture works offline and in the extension, and a page can be analysed again
+with a better model without visiting the site.
+
+The model answers with references into `elements.json` (`buttons[2]`), never with selectors. The
+tool resolves them, drops the ones that do not exist, and renders `guide.md` with every model-written
+sentence escaped. Page content is untrusted, so it travels inside a randomly named tag and the
+answer is constrained to a JSON Schema. The worst a hostile page can do is make the prose of its own
+guide wrong.
+

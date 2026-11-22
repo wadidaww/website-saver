@@ -77,7 +77,14 @@ test('elements.json lists fields, buttons and forms with selectors that find exa
   const { fields, buttons, forms, links, headings } = bundle.elements;
 
   assert.deepEqual(fields.map((field) => field.name), ['email', 'password', 'plan']);
-  assert.deepEqual(fields[0], { tag: 'input', type: 'email', name: 'email', label: 'Email address', required: true, selector: '#email' });
+  assert.deepEqual(fields[0], {
+    tag: 'input', type: 'email', name: 'email', label: 'Email address', required: true, selector: '#email',
+    region: 'form', heading: 'Sign in', form: '#login'
+  });
+  assert.deepEqual(
+    { type: buttons[0].type, form: buttons[0].form, cancel: buttons[1].type, cancelForm: buttons[1].form },
+    { type: 'submit', form: '#login', cancel: 'button', cancelForm: undefined }
+  );
   assert.deepEqual(fields[2].options, ['Free', 'Pro']);
   assert.equal(buttons[0].selector, 'button[data-testid="sign-in"]');
   assert.deepEqual(forms[0].fields, ['csrf', 'email', 'password', 'plan']);
@@ -149,4 +156,75 @@ test('the page cannot choose which folder it is saved in', async () => {
 
   assert.equal(new URL(bundle.meta.url).origin, server.url);
   assert.match(bundle.markdown, /# Sign in/);
+});
+
+test('elements.json says where each component sits and what state custom widgets are in', async () => {
+  const { buttons, fields, controls, links } = (await capturePage(context, `${server.url}/shop`)).elements;
+
+  assert.deepEqual(
+    { text: buttons[0].text, region: buttons[0].region, heading: buttons[0].heading },
+    { text: 'Search', region: 'search', heading: 'Shop' },
+    'an icon button is named by its aria-label'
+  );
+  assert.deepEqual(buttons[1].aria, { expanded: 'false', haspopup: 'menu' });
+  assert.equal(fields[0].region, 'search');
+  assert.deepEqual(controls.map((control) => [control.role, control.text]), [['tab', 'All'], ['tab', 'Sale'], ['div', 'Order note'], ['summary', 'Return policy']]);
+  assert.deepEqual(controls[0].aria, { selected: 'true' });
+  assert.equal(links.find((link) => link.text === 'Lamp').heading, 'Results');
+  assert.equal(links.find((link) => link.text === 'Home').region, 'nav');
+});
+
+test('elements.json describes tables and repeated items so a scraper knows what to read', async () => {
+  const { tables, lists, totals } = (await capturePage(context, `${server.url}/shop`)).elements;
+
+  assert.deepEqual({ tables: totals.tables, lists: totals.lists }, { tables: 2, lists: 2 });
+  assert.deepEqual(tables[0], {
+    caption: 'Rates by region', headers: ['Region', 'Days', 'Cost'], rows: 2, sample: ['Local', '2', '$5'],
+    selector: '#rates', rowSelector: '#rates > tbody > tr:has(> td)', region: 'main', heading: 'Shipping rates'
+  });
+  assert.deepEqual(
+    { items: lists[0].items, selector: lists[0].selector, itemSelector: lists[0].itemSelector },
+    { items: 4, selector: '#results', itemSelector: '#results > li.card' }
+  );
+  assert.deepEqual(lists[0].fields.map((field) => [field.selector, field.attribute]), [
+    ['a.title', 'href'], ['span.price', 'text'], ['img', 'src'], ['button.add', 'text']
+  ]);
+  assert.equal(lists[0].fields[0].sample, `${server.url}/shop/lamp`);
+
+  const page = await context.newPage();
+  await page.goto(`${server.url}/shop`);
+  assert.equal(await page.locator(lists[0].itemSelector).count(), 4);
+  assert.equal(await page.locator(tables[0].rowSelector).count(), 2);
+  assert.equal(await page.locator(lists[0].itemSelector).nth(2).locator(lists[0].fields[1].selector).innerText(), '30.00');
+  await page.close();
+});
+
+test('a row label is not mistaken for a header row, and counts match what the selectors find', async () => {
+  const { tables, lists } = (await capturePage(context, `${server.url}/shop`)).elements;
+  const sizes = tables.find((table) => table.selector === '#sizes');
+  const mixed = lists.find((list) => list.selector === '#mixed');
+
+  assert.deepEqual({ headers: sizes.headers, rows: sizes.rows, sample: sizes.sample }, { headers: [], rows: 2, sample: ['Small', '10 cm'] });
+  assert.equal(mixed.itemSelector, '#mixed > li.row');
+  const page = await context.newPage();
+  await page.goto(`${server.url}/shop`);
+  assert.equal(await page.locator(mixed.itemSelector).count(), mixed.items, 'items is the number the selector matches');
+  assert.equal(await page.locator(sizes.rowSelector).count(), sizes.rows);
+  assert.equal(await page.locator(sizes.rowSelector).first().locator(':scope > :nth-child(2)').innerText(), '10 cm');
+  await page.close();
+});
+
+test('text typed into editable areas is never captured', async () => {
+  const { elements } = await capturePage(context, `${server.url}/shop`);
+  const note = elements.controls.find((control) => control.selector === '#note');
+
+  assert.equal(note.text, 'Order note');
+  assert.doesNotMatch(JSON.stringify(elements), /TYPED DRAFT|SCRIPT TOKEN|HIDDEN NOTE/, 'no typed, scripted or hidden text anywhere');
+  assert.ok(elements.fields.some((field) => field.name === 'children'), 'a form that shadows DOM properties does not stop the capture');
+});
+
+test('a page of plain navigation links reports no data lists', async () => {
+  const { lists, tables } = (await capturePage(context, `${server.url}/`)).elements;
+
+  assert.deepEqual({ lists, tables }, { lists: [], tables: [] });
 });

@@ -19,5 +19,8 @@ npm run lint
   `tests/build.test.js` fails when they are stale.
 - Changing the output files or their fields is a format change: update `docs/format.md` and the
   `use-kept-site` skill in the same commit.
+- `cli/lib/guide.js` must stay free of network and disk access. In a guide, selectors come only from
+  `elements.json` through references. Never let model output supply a selector.
+- Tests never call the Claude API. Pass a fake `ask` function to `analyzePage`.
 - New behaviour needs a test. Extend `tests/helpers/server.js` rather than calling real websites.
 - Conventional commit messages (`feat:`, `fix:`, `test:`, `docs:`).

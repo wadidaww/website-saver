@@ -56,6 +56,31 @@ const ROUTES = {
      </script>`,
     '<meta name="csrf-token" content="CSRF-META-VALUE"><meta http-equiv="refresh" content="9999;url=https://evil.test/">'
   ),
+  '/shop': page(
+    'Fixture Shop',
+    `${NAV}<main><h1>Shop</h1>
+     <div role="search"><input type="search" name="q" placeholder="Search products"><button type="button" aria-label="Search">🔍</button></div>
+     <div role="tablist"><div role="tab" aria-selected="true">All</div><div role="tab" aria-selected="false">Sale</div></div>
+     <button type="button" aria-haspopup="menu" aria-expanded="false" id="sort">Sort by</button>
+     <h2>Results</h2>
+     <ul id="results">${['Lamp', 'Desk', 'Chair', 'Shelf']
+       .map(
+         (name, index) => `<li class="card"><a class="title" href="/shop/${name.toLowerCase()}">${name}</a>
+           <span class="price">${(index + 1) * 10}.00</span><img src="/img/${name.toLowerCase()}.png" alt="${name}">
+           <button type="button" class="add">Add to cart</button></li>`
+       )
+       .join('')}</ul>
+     <a href="/shop?page=2" rel="next">Next page</a>
+     <h2>Shipping rates</h2>
+     <table id="rates"><caption>Rates by region</caption><thead><tr><th>Region</th><th>Days</th><th>Cost</th></tr></thead>
+       <tbody><tr><td>Local</td><td>2</td><td>$5</td></tr><tr><td>Abroad</td><td>9</td><td>$25</td></tr></tbody></table>
+     <table id="sizes"><tbody><tr><th>Small</th><td>10 cm<script>var csrf = "SCRIPT TOKEN";</script><span hidden>HIDDEN NOTE</span></td></tr><tr><th>Large</th><td>30 cm</td></tr></tbody></table>
+     <div id="note" contenteditable="true" aria-label="Order note">TYPED DRAFT TEXT</div>
+     <ul id="mixed"><li class="row promo"><b>Ad</b> <i>x</i></li><li class="row"><b>A</b> <i>1</i></li><li class="row"><b>B</b> <i>2</i></li>
+       <li class="row"><b>C</b> <i>3</i><textarea>TYPED DRAFT TEXT</textarea></li></ul>
+     <form id="clobber"><input name="children"><input name="closest"><input name="a"></form>
+     <details><summary>Return policy</summary><p>Thirty days.</p></details></main>`
+  ),
   '/private/secret': page('Secret', '<main><h1>Secret</h1><p>Robots must not see this.</p></main>')
 };
 

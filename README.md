@@ -13,7 +13,9 @@ keeps/
       page.md           clean Markdown of the content, with a front-matter header
       page.html         the rendered page, scripts removed
       meta.json         URL, title, description, time kept, token estimate
-      elements.json     links, buttons, form fields and forms, each with a CSS selector
+      elements.json     links, buttons, fields, widgets, tables and repeated items, each with a CSS selector
+      guide.md          optional: an AI's explanation of what each component is for (keeper analyze)
+      guide.json        the same guide for programs
       screenshot.png
 ```
 
@@ -59,6 +61,7 @@ npx playwright install chromium
 node cli/keeper.js save https://example.com/pricing https://example.com/about
 node cli/keeper.js crawl https://example.com --max-pages 100
 node cli/keeper.js combine keeps        # one site.md per site
+node cli/keeper.js analyze keeps        # a guide.md per page: what each component is for
 ```
 
 Run `npm link` once to use it as `keeper` from anywhere.
@@ -70,6 +73,7 @@ Run `npm link` once to use it as `keeper` from anywhere.
 | `keeper unpack <file.keep.json>...` | Turn userscript bundles into page folders |
 | `keeper index [folder]` | Rebuild `index.md` and `index.json` |
 | `keeper combine [folder]` | Join each site's pages into one `site.md` |
+| `keeper analyze [folder]` | Ask Claude what each interactive component is for and write `guide.md` and `guide.json` |
 
 Useful options (see `keeper --help` for all of them):
 
@@ -82,6 +86,48 @@ Useful options (see `keeper --help` for all of them):
 
 The crawler stays on the starting site, obeys `robots.txt` (override with `--ignore-robots`),
 pauses between pages, and skips downloads such as PDFs and images.
+
+## AI analysis for automation and scraping
+
+`elements.json` says what is on a page. `keeper analyze` adds what it means. It sends the page's
+Markdown and element inventory to Claude and writes two files into the page folder:
+
+- **Components**: each button, field, link group and custom widget, with what it is for, how to use
+  it, what is expected to happen, and its selector.
+- **Tasks**: what a visitor can get done on the page, as ordered steps over those selectors.
+- **Data to scrape**: each table and list of alike items, the selector for one record, a selector
+  and meaning for every field in it, and how to reach more records.
+- **Cautions**: actions that spend money or change things, login walls, content missing from the
+  copy, and selectors that depend on position.
+
+```bash
+export ANTHROPIC_API_KEY=...            # from https://platform.claude.com
+node cli/keeper.js analyze keeps/example.com/shop     # one page
+node cli/keeper.js analyze keeps                      # every kept page without a guide yet
+```
+
+Pages that already have a guide are skipped, so a run that stopped can be started again. Use
+`--force` to redo them, `--model <id>` to choose the model (default `claude-opus-5-5`) and
+`--effort low|medium|high|xhigh|max` to trade cost for depth (default `medium`). Each page is one
+request, so analysing a large crawl costs accordingly. If the model declines a page, the request is
+retried once on Anthropic's default fallback model for that case.
+
+The AI points at elements by reference and the tool copies the selectors from `elements.json`, so
+a guide never contains a selector that was not on the page. Its descriptions are still an AI's
+reading of a saved copy: what happens after a click is often an inference, and the guide says so.
+
+**Without an API key**, any AI can write the same guide:
+
+```bash
+node cli/keeper.js analyze keeps/example.com/shop --prompt > request.txt   # paste into an AI
+node cli/keeper.js analyze keeps/example.com/shop --apply answer.json      # check and save its JSON answer
+```
+
+In Claude Code, the `analyze-kept-page` skill in `.claude/skills/` does these two steps for you:
+ask "analyse the kept page keeps/example.com/shop".
+
+The analysis sends the page's content to the Claude API. Everything else in website-keeper stays on
+your machine.
 
 ## Tampermonkey script
 
@@ -98,10 +144,12 @@ Install [Tampermonkey](https://www.tampermonkey.net/), then open
 - Point the assistant at `keeps/<site>/index.md` first. It lists every page with its size in tokens.
 - For reading or summarising, give it `page.md` files, or `site.md` for a whole small site.
 - For building a feature against a page, add `page.html` and `screenshot.png`.
-- For browser automation, give it `elements.json`. Every entry has a selector that matched exactly
-  one element when the page was kept.
+- For browser automation or scraping, run `keeper analyze` first and give it `guide.md`. Without a
+  guide, give it `elements.json`: every entry has a selector that matched exactly one element when
+  the page was kept, plus the landmark and heading it sits under.
 
-`.claude/skills/use-kept-site/` is a ready-made skill that teaches Claude Code this layout.
+`.claude/skills/use-kept-site/` is a ready-made skill that teaches Claude Code this layout, and
+`.claude/skills/analyze-kept-page/` lets it write guides itself.
 
 ## Privacy
 
@@ -110,7 +158,8 @@ in the saved files. Typed form values are never read. Input values, CSRF and tok
 scripts, frames and inline event handlers are removed from `page.html`, and secret-looking values
 in the page address (such as `?token=`) are replaced with `REDACTED`. Tokens that appear in the
 page's own text or links are kept as they are, so review a kept page before sharing it. Nothing is
-sent anywhere. All files stay on your machine.
+sent anywhere and all files stay on your machine, with one exception you start yourself:
+`keeper analyze` sends a page's Markdown and element inventory to the Claude API.
 
 ## Limits
 
