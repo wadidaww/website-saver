@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Website Keeper",
+  "version": "0.1.0",
+  "description": "Save the current page as an AI-ready folder: Markdown, HTML, metadata, page elements and a screenshot.",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "downloads", "storage", "offscreen"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Keep this page",
+    "default_popup": "popup.html"
+  },
+  "commands": {
+    "keep-page": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "Keep the current page"
+    }
+  }
+}

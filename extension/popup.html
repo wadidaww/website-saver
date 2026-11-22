@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Website Keeper</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <h1>Website Keeper</h1>
+  <button id="keep" class="primary" type="button">Keep this page</button>
+  <button id="copy" type="button">Copy as Markdown</button>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <fieldset>
+    <legend>What to keep</legend>
+    <label><input type="checkbox" id="includeHtml"> Page HTML</label>
+    <label><input type="checkbox" id="includeElements"> Links, buttons and forms</label>
+    <label><input type="checkbox" id="includeScreenshot"> Screenshot</label>
+    <label class="row">Markdown
+      <select id="content">
+        <option value="auto">Automatic</option>
+        <option value="article">Article only</option>
+        <option value="full">Whole page</option>
+      </select>
+    </label>
+  </fieldset>
+  <p class="hint">Saved under <code>Downloads/website-keeper/</code>. Shortcut: Alt+Shift+K.</p>
+  <script src="popup.js"></script>
+</body>
+</html>
