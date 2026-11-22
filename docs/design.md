@@ -76,7 +76,7 @@ guide wrong.
 An extension can photograph only the visible area unless it either scrolls the page and stitches
 the pieces, or uses the page debugger. Scrolling changes the live page, repeats sticky headers and
 cannot make a PDF, so the extension uses the debugger (`Page.captureScreenshot` beyond the viewport
-and `Page.printToPDF`). `debugger` is an optional permission, asked for on first use from the popup
-and attached only to the tab being kept, for the length of the capture. Without it the extension
-falls back to the visible area, so the install-time permissions stay as small as before.
+and `Page.printToPDF`). Chrome does not allow `debugger` as an optional permission, so it is a
+regular one. It is attached only to the tab being kept, for the length of the capture, and the
+extension falls back to the visible area when it cannot attach.
 

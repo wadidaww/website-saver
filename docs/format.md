@@ -143,7 +143,7 @@ page cannot run code.
 ## `screenshot.png`
 
 The whole page from top to bottom, from the CLI and from the extension. The extension falls back
-to the visible area when it was not allowed to use the page debugger, and stops at about 16,000
+to the visible area when the page debugger cannot attach, and stops at about 16,000
 pixels of height. Not produced by the userscript.
 
 ## `page.pdf`

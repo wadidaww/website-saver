@@ -2,7 +2,6 @@
 
 const DEFAULT_OPTIONS = { content: 'auto', includeHtml: true, includeElements: true, includeScreenshot: true, includePdf: false };
 const CHECKBOXES = ['includeHtml', 'includeElements', 'includeScreenshot', 'includePdf'];
-const WHOLE_PAGE_PERMISSION = { permissions: ['debugger'] };
 
 const statusLine = document.getElementById('status');
 const buttons = Array.from(document.querySelectorAll('button'));
@@ -36,22 +35,10 @@ async function runAction(label, action) {
   }
 }
 
-/**
- * Whole-page screenshots and PDFs go through Chrome's page debugger, which needs a permission Chrome
- * asks for once. Resolves to a note for the status line when the answer was no.
- */
-async function allowWholePage() {
-  const wanted = document.getElementById('includeScreenshot').checked || document.getElementById('includePdf').checked;
-  if (!wanted || (await chrome.permissions.contains(WHOLE_PAGE_PERMISSION))) return '';
-  const granted = await chrome.permissions.request(WHOLE_PAGE_PERMISSION).catch(() => false);
-  return granted ? '' : ' Whole-page capture was not allowed, so the screenshot shows the visible area only and no PDF was made.';
-}
-
 document.getElementById('keep').addEventListener('click', () =>
   runAction('Keeping page…', async () => {
-    const note = await allowWholePage();
     const reply = await ask('keep');
-    return `Saved ${reply.files.length} files to Downloads/${reply.directory} (about ${reply.approxTokens} tokens of Markdown).${note}`;
+    return `Saved ${reply.files.length} files to Downloads/${reply.directory} (about ${reply.approxTokens} tokens of Markdown).`;
   })
 );
 

@@ -45,13 +45,13 @@ HTML, elements or screenshot, add a PDF, and choose how the Markdown is made.
 
 Notes:
 
-- The extension only touches a page when you ask it to. It has no access to other tabs.
+- The extension only touches a page when you ask it to.
 - The screenshot covers the whole page, top to bottom, and **PDF of the whole page** adds
-  `page.pdf`. Both use Chrome's page debugger, so the first time you keep a page Chrome asks to
-  allow "Access the page debugger backend", and it shows a "started debugging this browser" bar
-  for the second or two the capture takes. If you say no, the screenshot shows only the visible
-  part of the page and no PDF is made. The page is never scrolled or changed.
-- The keyboard shortcut cannot ask for that permission. Use the popup once first.
+  `page.pdf`. Both use Chrome's page debugger, the only way an extension can capture beyond the
+  visible area without scrolling your page. That is why the extension lists the "debugger"
+  permission, and why Chrome shows a "Website Keeper started debugging this browser" bar for the
+  second or two a capture takes. It attaches only to the tab you keep. If it cannot attach, the
+  screenshot shows the visible part of the page and no PDF is made.
 - A screenshot stops at about 16,000 pixels of height. For longer pages use the PDF.
 - If Chrome is set to "Ask where to save each file", it will ask once per file. Turn that off in
   `chrome://settings/downloads` for one-click saving.

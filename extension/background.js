@@ -59,7 +59,7 @@ async function pixelRatio(tabId) {
 /**
  * Whole-page screenshot and PDF through the browser's own page debugger. This is the only way an
  * extension can photograph beyond the visible area or print to PDF without scrolling the live page.
- * Needs the optional "debugger" permission; Chrome shows a notice while it is attached.
+ * Chrome shows a "started debugging this browser" notice while it is attached.
  */
 async function captureWholePage(tab, options) {
   const target = { tabId: tab.id };
@@ -91,15 +91,14 @@ async function captureWholePage(tab, options) {
   }
 }
 
-/** What the page looks like: the whole page when allowed, otherwise the visible area. */
+/** What the page looks like: the whole page, or the visible area when the debugger cannot attach. */
 async function captureImages(tab, options) {
   if (!options.includeScreenshot && !options.includePdf) return {};
-  if (await chrome.permissions.contains({ permissions: ['debugger'] })) {
-    try {
-      return await captureWholePage(tab, options);
-    } catch (error) {
-      console.warn('[website-keeper] whole-page capture failed, using the visible area:', error);
-    }
+  try {
+    return await captureWholePage(tab, options);
+  } catch (error) {
+    // For example when another debugger refuses to share the tab.
+    console.warn('[website-keeper] whole-page capture failed, using the visible area:', error);
   }
   // captureVisibleTab photographs whichever tab is in front, so only use it when that is this tab.
   if (!options.includeScreenshot || !tab.active) return {};
