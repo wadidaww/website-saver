@@ -9,6 +9,7 @@
   <h1>Website Keeper</h1>
   <button id="keep" class="primary" type="button">Keep this page</button>
   <button id="copy" type="button">Copy as Markdown</button>
+  <button id="record" type="button" aria-pressed="false">Record</button>
   <p id="status" role="status" aria-live="polite"></p>
 
   <fieldset>
@@ -25,6 +26,8 @@
       </select>
     </label>
   </fieldset>
+  <p class="hint"><strong>Record</strong> keeps every page you visit in this tab, the buttons you click and how the page
+    changes, until you press Stop. What you type into fields is not recorded.</p>
   <p class="hint">Saved under <code>Downloads/website-keeper/</code>. Shortcut: Alt+Shift+K.</p>
   <script src="popup.js"></script>
 </body>

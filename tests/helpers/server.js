@@ -71,6 +71,7 @@ const ROUTES = {
        )
        .join('')}</ul>
      <a href="/shop?page=2" rel="next">Next page</a>
+     <a href="/docs/deep" target="_blank" id="new-tab">Open deep page in a new tab</a>
      <h2>Shipping rates</h2>
      <table id="rates"><caption>Rates by region</caption><thead><tr><th>Region</th><th>Days</th><th>Cost</th></tr></thead>
        <tbody><tr><td>Local</td><td>2</td><td>$5</td></tr><tr><td>Abroad</td><td>9</td><td>$25</td></tr></tbody></table>
@@ -79,10 +80,51 @@ const ROUTES = {
      <ul id="mixed"><li class="row promo"><b>Ad</b> <i>x</i></li><li class="row"><b>A</b> <i>1</i></li><li class="row"><b>B</b> <i>2</i></li>
        <li class="row"><b>C</b> <i>3</i><textarea>TYPED DRAFT TEXT</textarea></li></ul>
      <form id="clobber"><input name="children"><input name="closest"><input name="a"></form>
-     <details><summary>Return policy</summary><p>Thirty days.</p></details></main>`
+     <details><summary>Return policy</summary><p>Thirty days.</p></details></main>
+     <script>
+       document.getElementById('sort').addEventListener('click', (event) => {
+         event.target.setAttribute('aria-expanded', 'true');
+         const menu = document.createElement('ul');
+         menu.id = 'sort-menu';
+         menu.setAttribute('role', 'menu');
+         menu.innerHTML = '<li role="menuitem">Price: low to high</li><li role="menuitem">Newest</li>';
+         event.target.after(menu);
+       });
+     </script>`
   ),
   '/tall': page('Tall Page', '<main><h1>Tall Page</h1><div style="height:3000px;background:linear-gradient(#fff,#08c)"></div><p id="end">The end.</p></main>'),
-  '/private/secret': page('Secret', '<main><h1>Secret</h1><p>Robots must not see this.</p></main>')
+  '/private/secret': page('Secret', '<main><h1>Secret</h1><p>Robots must not see this.</p></main>'),
+  '/search': page('Search', `${NAV}<main><h1>Search</h1><form action="/results" method="get"><label>Find <input name="q"></label> <button>Go</button></form></main>`),
+  '/results': page(
+    'Results',
+    `<main id="top"><h1>Results</h1><p>Nothing found.</p><a href="#top">Back to top</a>
+     <button type="button" id="more">Show more</button>
+     <div id="editor" contenteditable="true" aria-label="Notes"></div></main>
+     <script>
+       document.getElementById('more').addEventListener('click', () => {
+         const extra = document.createElement('section');
+         extra.id = 'extra';
+         extra.textContent = 'More results';
+         document.querySelector('main').append(extra);
+       });
+     </script>`
+  ),
+  // A page that fires trusted-looking events and changes itself with nobody at the keyboard.
+  '/forge': page(
+    'Forge',
+    `<main><h1>Forge</h1><form id="auto" onsubmit="event.preventDefault()"><input type="checkbox" id="agree" name="agree"></form></main>
+     <script>
+       let ticks = 0;
+       const timer = setInterval(() => {
+         document.getElementById('auto').requestSubmit();
+         document.getElementById('agree').click();
+         const line = document.createElement('p');
+         line.textContent = 'tick ' + ticks;
+         document.body.append(line);
+         if (++ticks > 15) clearInterval(timer);
+       }, 100);
+     </script>`
+  )
 };
 
 function handle(request, response) {

@@ -57,6 +57,42 @@ Notes:
   `chrome://settings/downloads` for one-click saving.
 - Run `keeper index ~/Downloads/website-keeper` to build `index.md` for pages saved this way.
 
+### Record a session
+
+Press **Record** in the popup, browse as usual, then open the popup again and press
+**Stop recording**. The badge shows `REC` while it runs. A recording keeps:
+
+- every page you visit in the tab you started in, and in tabs opened from it, as a kept page
+  (`page.md`, `page.html`, `elements.json` and a screenshot of the visible area);
+- every button, link and control you click, with a selector an automation script can reuse;
+- every time the page's HTML changes after something you did (a menu opens, results load), with
+  a list of what appeared and a fresh snapshot of the page (without a screenshot).
+
+Snapshots are saved as you go and the timeline when you stop, all in
+`Downloads/website-keeper/recordings/<date-time>/`. Open
+`recording.md` there first: it is the timeline, one row per step, linking to each snapshot.
+`recording.json` holds the same steps for a program. Give the folder to an AI to turn what you did
+into a Playwright script or a scraper.
+
+Notes:
+
+- What you type into fields is not recorded. A changed field is listed by its label, name and
+  selector only. When a search box or another form puts what you typed into the page address
+  (`?q=...`), that value is replaced with `REDACTED` in every address the recording keeps.
+- Snapshots keep what the page itself shows. A results page that repeats your search words, or a
+  rich text editor you typed into, is kept as it looks. Typing into an editor never causes a
+  snapshot by itself.
+- Only what you do is recorded. Clicks, submits and changes that a page's own scripts make while
+  you are not using the page are ignored.
+- Chrome's "Website Keeper started debugging this browser" bar stays up for the whole recording.
+  Pressing **Cancel** on it stops and saves the recording.
+- Other tabs and windows are not recorded. Closing the last recorded tab stops and saves it.
+- Page changes that happen on their own (tickers, carousels, adverts) are not snapshotted, only
+  changes within five seconds of a click, key press or form change.
+- A recording stops taking snapshots after 300, and stops listing steps after 2,000.
+- If saving fails when you press Stop, the recording is kept: press **Stop recording** again.
+- Only regular `http` and `https` pages can be recorded.
+
 ## CLI
 
 Needs Node.js 18.17 or newer.
@@ -163,7 +199,8 @@ Install [Tampermonkey](https://www.tampermonkey.net/), then open
 ## Privacy
 
 Capture reads the page as rendered in your browser, so anything visible on a logged-in page ends up
-in the saved files. Typed form values are never read. Input values, CSRF and token meta tags,
+in the saved files. A recording does the same for every page you visit while it runs, so stop it
+before opening anything you do not want kept. Typed form values are never read. Input values, CSRF and token meta tags,
 scripts, frames and inline event handlers are removed from `page.html`, and secret-looking values
 in the page address (such as `?token=`) are replaced with `REDACTED`. Tokens that appear in the
 page's own text or links are kept as they are, so review a kept page before sharing it. Nothing is

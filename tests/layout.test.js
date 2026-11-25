@@ -98,6 +98,10 @@ test('redactUrl hides secret-looking query values and token fragments but keeps 
   assert.equal(layout.redactUrl('https://x.test/cb?api_key=abc&q=shoes'), 'https://x.test/cb?api_key=REDACTED&q=shoes');
   assert.equal(layout.redactUrl('https://x.test/cb#access_token=abc&state=1'), 'https://x.test/cb');
   assert.equal(layout.redactUrl('https://x.test/app#/users/7'), 'https://x.test/app#/users/7');
+  assert.equal(
+    layout.redactUrl('https://x.test/cb?code=abc&sig=def&key=ghi&otp=1&postcode=123'),
+    'https://x.test/cb?code=REDACTED&sig=REDACTED&key=REDACTED&otp=REDACTED&postcode=123'
+  );
 });
 
 test('hostDir gives IPv6 hosts distinct, readable folders', () => {

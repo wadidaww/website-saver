@@ -1,7 +1,8 @@
 'use strict';
 /* global importScripts, KeeperLayout, WebsiteKeeper */
+/* global startRecording, stopRecording, recordingStatus, isRecordedTab, getRecording, enqueue */
 
-importScripts('lib/layout.js');
+importScripts('lib/layout.js', 'lib/recording.js');
 
 const DEFAULT_OPTIONS = {
   folder: 'website-keeper',
@@ -64,7 +65,9 @@ async function pixelRatio(tabId) {
 async function captureWholePage(tab, options) {
   const target = { tabId: tab.id };
   const ratio = await pixelRatio(tab.id);
-  await chrome.debugger.attach(target, DEBUGGER_PROTOCOL);
+  // While recording, the recorder already holds the debugger on this tab: use it and leave it attached.
+  const shared = await isRecordedTab(tab.id);
+  if (!shared) await chrome.debugger.attach(target, DEBUGGER_PROTOCOL);
   try {
     const images = {};
     if (options.includeScreenshot) {
@@ -87,7 +90,7 @@ async function captureWholePage(tab, options) {
     }
     return images;
   } finally {
-    await chrome.debugger.detach(target).catch(() => {});
+    if (!shared) await chrome.debugger.detach(target).catch(() => {});
   }
 }
 
@@ -167,9 +170,8 @@ function downloadFile(url, filename) {
   });
 }
 
-async function saveBundle(bundle, options) {
-  const directory = `${options.folder}/${KeeperLayout.pageDir(bundle.meta.url)}`;
-  const files = KeeperLayout.bundleFiles(bundle);
+/** Download `files` (as produced by KeeperLayout.bundleFiles) into `directory` under Downloads. */
+async function saveFiles(directory, files) {
   await ensureOffscreenDocument();
   const reply = await askOffscreen({ type: 'create-urls', files });
   if (!reply || !reply.ok) throw new Error((reply && reply.error) || 'Could not prepare the files.');
@@ -183,10 +185,22 @@ async function saveBundle(bundle, options) {
   return { directory, files: files.map((file) => file.name) };
 }
 
-function showBadge(text, color) {
+function saveBundle(bundle, options) {
+  return saveFiles(`${options.folder}/${KeeperLayout.pageDir(bundle.meta.url)}`, KeeperLayout.bundleFiles(bundle));
+}
+
+function setBadge(text, color) {
   chrome.action.setBadgeBackgroundColor({ color });
   chrome.action.setBadgeText({ text });
-  setTimeout(() => chrome.action.setBadgeText({ text: '' }), BADGE_CLEAR_MS);
+}
+
+/** Show a result on the toolbar icon for a moment, then go back to the recording mark or nothing. */
+function showBadge(text, color) {
+  setBadge(text, color);
+  setTimeout(async () => {
+    if (await getRecording()) setBadge('REC', '#cf222e');
+    else chrome.action.setBadgeText({ text: '' });
+  }, BADGE_CLEAR_MS);
 }
 
 async function keepTab(tabId) {
@@ -205,12 +219,21 @@ async function markdownForTab(tabId) {
   return { markdown: pageFile.text, approxTokens: bundle.meta.stats.approxTokens };
 }
 
-const HANDLERS = { keep: keepTab, markdown: markdownForTab };
+const HANDLERS = {
+  keep: keepTab,
+  markdown: markdownForTab,
+  'record-start': (tabId) => enqueue(() => startRecording(tabId)),
+  'record-stop': () => enqueue(() => stopRecording()),
+  'record-status': () => recordingStatus()
+};
+const NEEDS_TAB = ['keep', 'markdown', 'record-start'];
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (sender.id !== chrome.runtime.id || !message || message.target === 'offscreen') return false;
+  // Only the extension's own pages (the popup) may ask for work, never a script running in a web page.
+  const fromExtensionPage = sender.id === chrome.runtime.id && String(sender.url || '').startsWith(chrome.runtime.getURL(''));
+  if (!fromExtensionPage || !message || message.target === 'offscreen') return false;
   const handler = HANDLERS[message.type];
-  if (!handler || !Number.isInteger(message.tabId)) return false;
+  if (!handler || (NEEDS_TAB.includes(message.type) && !Number.isInteger(message.tabId))) return false;
   handler(message.tabId)
     .then((result) => {
       if (message.type === 'keep') showBadge('OK', '#1a7f37');
@@ -235,3 +258,6 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
     showBadge('!', '#cf222e');
   }
 });
+
+// Loaded last: the recorder uses the helpers above.
+importScripts('recorder.js');

@@ -126,10 +126,139 @@ test('the extension saves a full-height screenshot and a PDF without scrolling t
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'the live page was not scrolled');
 });
 
+const send = (popup, message) => popup.evaluate((body) => chrome.runtime.sendMessage(body), message);
+
+test('recording keeps the pages visited, the clicks and the page changes, but nothing that was typed', async () => {
+  const { page, popup, tabId } = await openPopupFor(`${server.url}/shop`);
+  const before = (await popup.evaluate(() => chrome.downloads.search({}))).map((item) => item.id);
+
+  const started = await send(popup, { type: 'record-start', tabId });
+  assert.equal(started.ok, true, started.error);
+  assert.match(started.directory, /^website-keeper\/recordings\/\d{8}-\d{6}$/);
+  assert.deepEqual(await send(popup, { type: 'record-start', tabId }), { ok: false, error: 'A recording is already running.' });
+
+  await page.bringToFront();
+  await page.click('#sort');
+  await page.waitForSelector('#sort-menu');
+  await page.waitForTimeout(1200);
+  await page.fill('input[name="q"]', 'TYPED SECRET');
+  await page.press('input[name="q"]', 'Enter');
+  const [opened] = await Promise.all([context.waitForEvent('page'), page.click('#new-tab')]);
+  await opened.waitForLoadState('load');
+  await opened.waitForTimeout(1200);
+  await opened.click('text=Deeper');
+  await opened.waitForURL('**/docs/deeper');
+  await opened.waitForTimeout(1200);
+
+  // Keeping a page while it is being recorded shares the recorder's debugger session.
+  const kept = await send(popup, { type: 'keep', tabId });
+  assert.equal(kept.ok, true, kept.error);
+  assert.ok(kept.files.includes('screenshot.png'));
+
+  const stopped = await send(popup, { type: 'record-stop' });
+  assert.equal(stopped.ok, true, stopped.error);
+  assert.deepEqual(await send(popup, { type: 'record-status' }), { ok: true, recording: false });
+
+  const downloads = (await popup.evaluate(() => chrome.downloads.search({}))).filter((item) => !before.includes(item.id));
+  const texts = downloads.map((item) => fs.readFileSync(item.filename, 'utf8'));
+  const recording = JSON.parse(texts.find((text) => text.includes('"website-keeper-recording/1"')));
+  const steps = recording.steps.map((step) => [step.type, step.target ? step.target.selector : step.url && new URL(step.url).pathname]);
+  assert.deepEqual(steps.filter(([type]) => type !== 'tab'), [
+    ['start', '/shop'],
+    ['click', '#sort'],
+    ['change', '/shop'],
+    ['enter', 'input[name="q"]'],
+    ['input', 'input[name="q"]'],
+    ['click', '#new-tab'],
+    ['navigate', '/docs/deep'],
+    ['click', 'body > main > a'],
+    ['navigate', '/docs/deeper']
+  ]);
+  assert.ok(recording.steps.some((step) => step.type === 'tab'), 'the tab opened from the recorded tab joined the recording');
+  const change = recording.steps.find((step) => step.type === 'change');
+  assert.deepEqual(change.changes.appeared.map((item) => item.selector), ['#sort-menu']);
+  assert.match(change.snapshot, /^steps\/\d{3}-127\.0\.0\.1_\d+--shop$/);
+  assert.equal(recording.snapshots, 4);
+  assert.equal(stopped.snapshots, 4);
+
+  assert.ok(texts.some((text) => text.includes('id="sort-menu"') && text.startsWith('<!DOCTYPE html>')), 'the changed page was snapshotted');
+  assert.ok(texts.some((text) => text.startsWith('# Recording ') && text.includes('Clicked button "Sort by"')), 'recording.md is written');
+  assert.ok(!texts.some((text) => text.includes('TYPED SECRET')), 'typed text is in no saved text file');
+  await opened.close();
+});
+
+test('recording follows new pages, hides searched words and ignores typing and scripted events', async () => {
+  const { page, popup, tabId } = await openPopupFor(`${server.url}/search`);
+  const before = (await popup.evaluate(() => chrome.downloads.search({}))).map((item) => item.id);
+  const started = await send(popup, { type: 'record-start', tabId });
+  assert.equal(started.ok, true, started.error);
+
+  await page.bringToFront();
+  await page.fill('input[name="q"]', 'TYPED QUERY');
+  await page.press('input[name="q"]', 'Enter');
+  await page.waitForURL('**/results?q=*');
+  await page.waitForTimeout(1200);
+  // Pages loaded during the recording report their changes too.
+  await page.click('#more');
+  await page.waitForSelector('#extra');
+  await page.waitForTimeout(1200);
+  // Typing into an editor changes its DOM, but that is the visitor's text, not a page change.
+  await page.click('#editor');
+  await page.keyboard.type('EDITOR TEXT');
+  await page.waitForTimeout(1200);
+  // Nobody touches this page: its scripted submits, clicks and changes are not steps.
+  await page.goto(`${server.url}/forge`);
+  await page.waitForTimeout(2500);
+
+  const stopped = await send(popup, { type: 'record-stop' });
+  assert.equal(stopped.ok, true, stopped.error);
+  const downloads = (await popup.evaluate(() => chrome.downloads.search({}))).filter((item) => !before.includes(item.id));
+  const texts = downloads.filter((item) => !item.filename.endsWith('.png')).map((item) => fs.readFileSync(item.filename, 'utf8'));
+  const recording = JSON.parse(texts.find((text) => text.includes('"website-keeper-recording/1"')));
+  const steps = recording.steps.map((step) => [step.type, new URL(step.url).pathname]);
+
+  assert.ok(steps.some(([type, where]) => type === 'enter' && where === '/search'));
+  const results = recording.steps.find((step) => step.type === 'navigate' && step.url.includes('/results'));
+  assert.match(results.url, /\?q=REDACTED$/);
+  const change = recording.steps.find((step) => step.type === 'change');
+  assert.ok(change, `a change step after navigating, got ${JSON.stringify(steps)}`);
+  assert.deepEqual(change.changes.appeared.map((item) => item.selector), ['#extra']);
+  assert.ok(change.snapshot, 'the change was snapshotted');
+  assert.equal(recording.steps.filter((step) => step.type === 'change').length, 1, 'typing in the editor made no change step');
+  assert.deepEqual(
+    steps.filter(([, where]) => where === '/forge'),
+    [['navigate', '/forge']],
+    'scripted submits, clicks and changes are not recorded'
+  );
+  for (const text of texts) {
+    assert.ok(!/TYPED(\+|%20| )QUERY/.test(text) && !text.includes('EDITOR TEXT'), 'searched words and typed text are in no saved file');
+  }
+  assert.ok(texts.some((text) => text.includes('/results?q=REDACTED#top')), 'links to the page itself are hidden too');
+});
+
+test('stopping without a recording is an error, not a crash', async () => {
+  const { popup } = await openPopupFor(`${server.url}/`);
+
+  assert.deepEqual(await send(popup, { type: 'record-stop' }), { ok: false, error: 'No recording is running.' });
+});
+
+test('the popup Record button explains why a browser page cannot be recorded', async () => {
+  const { popup } = await openPopupFor(`${server.url}/`);
+  // Opened as a tab, the popup itself is the active tab, which cannot be recorded: the error is shown.
+  await popup.click('#record');
+  await popup.waitForFunction(() => document.getElementById('status').textContent.length > 12);
+
+  assert.equal(await popup.textContent('#record'), 'Record');
+  assert.equal(await popup.textContent('#status'), 'Only regular http and https pages can be recorded.');
+  assert.deepEqual(await send(popup, { type: 'record-status' }), { ok: true, recording: false });
+});
+
 test('the shipped manifest asks only for permissions Chrome accepts', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(EXTENSION_SOURCE, 'manifest.json'), 'utf8'));
 
   assert.ok(manifest.permissions.includes('debugger'), 'whole-page capture needs the debugger permission');
   // Chrome refuses to grant "debugger" at runtime, so it must never be listed as optional.
   assert.ok(!(manifest.optional_permissions || []).includes('debugger'));
+  // Chrome refuses to load an extension whose description is longer than 132 characters.
+  assert.ok(manifest.description.length <= 132, `description is ${manifest.description.length} characters`);
 });

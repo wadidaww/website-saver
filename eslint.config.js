@@ -12,7 +12,7 @@ module.exports = [
     rules: { 'no-var': 'error', 'prefer-const': 'error' }
   },
   {
-    files: ['src/capture/**', 'src/userscript/**', 'extension/*.js'],
+    files: ['src/capture/**', 'src/record/**', 'src/userscript/**', 'extension/*.js'],
     languageOptions: { globals: { ...globals.browser, ...globals.webextensions } }
   },
   {

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Website Keeper",
   "version": "0.1.0",
-  "description": "Save the current page as an AI-ready folder: Markdown, HTML, metadata, page elements, a whole-page screenshot and a PDF.",
+  "description": "Save pages as AI-ready folders: Markdown, HTML, elements, whole-page screenshot and PDF. Record a session with its clicks.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "downloads", "storage", "offscreen", "debugger"],
   "background": {

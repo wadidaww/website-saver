@@ -10,7 +10,9 @@ const MAX_SLUG_LENGTH = 100;
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com\d|lpt\d)$/i;
-const SECRET_PARAMETER = /token|secret|passw|api[-_]?key|access[-_]?key|signature|session|auth|credential/i;
+// Substrings that mark a secret parameter, plus short names used for secrets on their own:
+// OAuth `code`, Azure `sig`, Google `key`, one-time passwords and tickets.
+const SECRET_PARAMETER = /token|secret|passw|api[-_]?key|access[-_]?key|signature|session|auth|credential|^(?:code|sig|key|jwt|otp|ticket)$/i;
 const REDACTED = 'REDACTED';
 /**
  * Added to every saved page.html. Whatever the captured page (or a hand-made bundle) contains,
@@ -168,6 +170,7 @@ module.exports = {
   pageSlug,
   pageDir,
   redactUrl,
+  REDACTED,
   SNAPSHOT_POLICY,
   frontMatter,
   validateBundle,

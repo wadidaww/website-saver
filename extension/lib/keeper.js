@@ -25,7 +25,7 @@ var WebsiteKeeper = (() => {
       var FNV_OFFSET = 2166136261;
       var FNV_PRIME = 16777619;
       var WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com\d|lpt\d)$/i;
-      var SECRET_PARAMETER = /token|secret|passw|api[-_]?key|access[-_]?key|signature|session|auth|credential/i;
+      var SECRET_PARAMETER = /token|secret|passw|api[-_]?key|access[-_]?key|signature|session|auth|credential|^(?:code|sig|key|jwt|otp|ticket)$/i;
       var REDACTED = "REDACTED";
       var SNAPSHOT_POLICY = `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'">`;
       function shortHash(text) {
@@ -146,6 +146,7 @@ ${html.slice(start)}`;
         pageSlug,
         pageDir,
         redactUrl,
+        REDACTED,
         SNAPSHOT_POLICY,
         frontMatter,
         validateBundle,
@@ -3202,7 +3203,7 @@ ${fence}
         const escape = window.CSS.escape;
         return element.tagName.toLowerCase() + Array.from(element.classList).map((name) => `.${escape(name)}`).join("");
       }
-      module.exports = { closest, selectorFor, classSelector, nthOfType, shortText, textOf, holdsTypedText };
+      module.exports = { TYPED_SELECTOR, closest, selectorFor, classSelector, nthOfType, shortText, textOf, holdsTypedText };
     }
   });
 

@@ -168,3 +168,62 @@ The capture result as a single JSON object, produced by the userscript and read 
 ```
 
 `html`, `elements`, `screenshot` and `pdf` are optional.
+
+## Recording (`website-keeper-recording/1`)
+
+Written by the extension's Record button when the recording stops, under
+`website-keeper/recordings/<YYYYMMDD-HHMMSS>/` (local time of the start):
+
+```text
+recording.json
+recording.md
+steps/
+  001-example.com--pricing/     page.md, page.html, meta.json, elements.json, screenshot.png
+  003-example.com--pricing/
+```
+
+Each folder in `steps/` is an ordinary kept page showing the page right after that step. The
+number is the step's `index`. `start` and `navigate` snapshots have a screenshot of the visible
+area. `change` snapshots have none, because by then the page may show what the visitor typed.
+
+`recording.json`:
+
+```json
+{
+  "format": "website-keeper-recording/1",
+  "id": "20261125-151112",
+  "startedAt": "2026-11-25T07:11:12.711Z",
+  "endedAt": "2026-11-25T07:14:53.063Z",
+  "snapshots": 4,
+  "notes": [],
+  "steps": [
+    { "index": 1, "at": "...", "tab": 12, "type": "start", "url": "https://example.com/shop", "title": "Shop", "snapshot": "steps/001-example.com--shop" },
+    { "index": 2, "at": "...", "tab": 12, "type": "click", "url": "...", "title": "Shop", "target": { "tag": "button", "text": "Sort by", "selector": "#sort", "type": "button" } },
+    { "index": 3, "at": "...", "tab": 12, "type": "change", "url": "...", "title": "Shop", "changes": { "added": 1, "removed": 0, "appeared": [{ "tag": "ul", "text": "Price: low to high", "selector": "#sort-menu" }] }, "snapshot": "steps/003-example.com--shop" }
+  ]
+}
+```
+
+| Step `type` | Meaning | Extra fields |
+| --- | --- | --- |
+| `start` | Recording began on this page | `snapshot` |
+| `navigate` | A page finished loading in a recorded tab | `snapshot` |
+| `tab` | A new tab was opened from a recorded tab and joined the recording | |
+| `click` | The user clicked an element | `target` |
+| `input` | The user changed a form field. The value is never recorded | `target` |
+| `enter` | The user pressed Enter in a field | `target` |
+| `submit` | A form was submitted | `target` |
+| `change` | The page's DOM changed within five seconds of a user action | `changes`, `snapshot` |
+
+`target` has `tag`, `text` (the visible name or field label), `selector`, and when they apply
+`role`, `type`, `name` (a field's name attribute) and `href`. Field values are never recorded. Once
+the visitor fills in a field, the value of the query parameter with that field's name is replaced
+with `REDACTED` in every later `url`, `href` and snapshot, as are secret-looking parameters. `changes` has the counts `added` and `removed` and up to a few
+`appeared` elements, each with `tag`, `text` and `selector`. `snapshot` is missing when the limit of
+300 snapshots was reached (`notes` says so), when the page could not be read (`snapshotError`), or
+when the tab had already moved to another page by the time the snapshot was due
+(`snapshotSkipped`). Steps stop after 2,000. `tab` is Chrome's tab id
+and only tells steps in different tabs apart.
+
+`recording.md` is the same timeline as a Markdown table, one row per step, with a link to each
+snapshot's `page.md`.

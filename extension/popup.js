@@ -18,7 +18,8 @@ async function activeTabId() {
 }
 
 async function ask(type) {
-  const reply = await chrome.runtime.sendMessage({ type, tabId: await activeTabId() });
+  const tabId = type === 'record-stop' || type === 'record-status' ? undefined : await activeTabId();
+  const reply = await chrome.runtime.sendMessage({ type, tabId });
   if (!reply || !reply.ok) throw new Error((reply && reply.error) || 'No answer from the extension.');
   return reply;
 }
@@ -50,6 +51,31 @@ document.getElementById('copy').addEventListener('click', () =>
   })
 );
 
+const recordButton = document.getElementById('record');
+
+function showRecording(status) {
+  recordButton.textContent = status.recording ? 'Stop recording' : 'Record';
+  recordButton.classList.toggle('recording', status.recording);
+  recordButton.setAttribute('aria-pressed', String(status.recording));
+  return status;
+}
+
+recordButton.addEventListener('click', () =>
+  runAction('Working…', async () => {
+    if (recordButton.classList.contains('recording')) {
+      const done = showRecording(await ask('record-stop'));
+      return `Recording saved to Downloads/${done.directory}: ${done.steps} steps, ${done.snapshots} page snapshots. Open recording.md first.`;
+    }
+    showRecording(await ask('record-start'));
+    return 'Recording this tab. Browse as usual, then come back here and press Stop recording.';
+  })
+);
+
+async function initRecording() {
+  const status = showRecording(await ask('record-status'));
+  if (status.recording) setStatus(`Recording: ${status.steps} steps so far.`);
+}
+
 async function initOptions() {
   const stored = await chrome.storage.local.get(DEFAULT_OPTIONS);
   CHECKBOXES.forEach((id) => {
@@ -63,3 +89,4 @@ async function initOptions() {
 }
 
 initOptions().catch((error) => setStatus(error.message, true));
+initRecording().catch((error) => setStatus(error.message, true));

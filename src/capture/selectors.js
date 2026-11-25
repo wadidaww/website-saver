@@ -86,4 +86,4 @@ function classSelector(element) {
   return element.tagName.toLowerCase() + Array.from(element.classList).map((name) => `.${escape(name)}`).join('');
 }
 
-module.exports = { closest, selectorFor, classSelector, nthOfType, shortText, textOf, holdsTypedText };
+module.exports = { TYPED_SELECTOR, closest, selectorFor, classSelector, nthOfType, shortText, textOf, holdsTypedText };
