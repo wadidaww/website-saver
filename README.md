@@ -46,13 +46,19 @@ HTML, elements or screenshot, add a PDF, and choose how the Markdown is made.
 Notes:
 
 - The extension only touches a page when you ask it to.
-- The screenshot covers the whole page, top to bottom, and **PDF of the whole page** adds
-  `page.pdf`. Both use Chrome's page debugger, the only way an extension can capture beyond the
-  visible area without scrolling your page. That is why the extension lists the "debugger"
-  permission, and why Chrome shows a "Website Keeper started debugging this browser" bar for the
-  second or two a capture takes. It attaches only to the tab you keep. If it cannot attach, the
-  screenshot shows the visible part of the page and no PDF is made.
-- A screenshot stops at about 16,000 pixels of height. For longer pages use the PDF.
+- The screenshot covers the whole page, top to bottom. Like you would, the extension jumps to the
+  top, photographs the screen, scrolls down one screen at a time to the bottom and joins the photos
+  into one image, then puts the page back where you left it. Fixed headers, cookie bars and sticky
+  menus appear once, at the top, instead of on every screen, and images that load as you scroll
+  are in the picture. Keep the tab in front while it works: a long page takes a few seconds,
+  because Chrome allows only two photos a second.
+- **PDF of the whole page** adds `page.pdf`. It uses Chrome's page debugger, which is why the
+  extension lists the "debugger" permission and why Chrome shows a "Website Keeper started
+  debugging this browser" bar for the second or two it takes. The debugger also takes the
+  screenshot, without scrolling, when the tab is not in front or scrolling fails. If it cannot
+  attach, the screenshot shows the visible part of the page and no PDF is made.
+- A screenshot stops at about 32,000 pixels of height (16,000 through the debugger). For longer
+  pages use the PDF.
 - If Chrome is set to "Ask where to save each file", it will ask once per file. Turn that off in
   `chrome://settings/downloads` for one-click saving.
 - Run `keeper index ~/Downloads/website-keeper` to build `index.md` for pages saved this way.
