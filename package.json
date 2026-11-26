@@ -1,0 +1,31 @@
+{
+  "name": "website-keeper",
+  "version": "0.1.0",
+  "description": "Save web pages and whole sites as AI-ready folders: Markdown, HTML, metadata, page elements and screenshots.",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "keeper": "cli/keeper.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test tests/*.test.js",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.12.0",
+    "playwright": "^1.63.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@mozilla/readability": "^0.6.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "turndown": "^7.2.5",
+    "turndown-plugin-gfm": "^1.0.2"
+  }
+}
