@@ -34,6 +34,9 @@ test.before(async () => {
   const extensionDir = prepareExtensionCopy(workDir);
   context = await chromium.launchPersistentContext(path.join(workDir, 'profile'), {
     channel: 'chromium',
+    // Pages use the real window size, as in Chrome. An emulated viewport is taller than what
+    // captureVisibleTab can photograph.
+    viewport: null,
     args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`]
   });
   const worker = context.serviceWorkers()[0] || (await context.waitForEvent('serviceworker'));
@@ -107,7 +110,7 @@ test('popup options are remembered', async () => {
   assert.equal(await popup.inputValue('#content'), 'full');
 });
 
-test('the extension saves a full-height screenshot and a PDF without scrolling the page', async () => {
+test('a tab that is not in front gets a full-height screenshot and a PDF through the debugger, without scrolling', async () => {
   const { page, popup, tabId } = await openPopupFor(`${server.url}/tall`);
   await popup.check('#includeScreenshot');
   await popup.check('#includePdf');
@@ -124,6 +127,62 @@ test('the extension saves a full-height screenshot and a PDF without scrolling t
   assert.ok(png.readUInt32BE(20) >= 3000, `screenshot covers the whole page, got ${png.readUInt32BE(20)}px`);
   assert.ok(contents.some((buffer) => buffer.subarray(0, 5).toString() === '%PDF-'), 'page.pdf is a PDF');
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'the live page was not scrolled');
+});
+
+/** Rows of `png` (a buffer) whose pixel in column `x` is mostly the given colour, counted in the popup. */
+function colourRows(popup, png, x) {
+  return popup.evaluate(
+    async ({ base64, column }) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('2d');
+      context.drawImage(bitmap, 0, 0);
+      const pixels = context.getImageData(column, 0, 1, bitmap.height).data;
+      const rows = { red: 0, green: 0, blue: 0, yellow: 0, other: 0, height: bitmap.height, width: bitmap.width, runs: [] };
+      for (let row = 0; row < bitmap.height; row += 1) {
+        const [r, g, b] = pixels.subarray(row * 4, row * 4 + 3);
+        let colour = 'other';
+        if (r > 200 && g > 200 && b < 60) colour = 'yellow';
+        else if (r > 200 && g < 60 && b < 60) colour = 'red';
+        else if (g > 200 && r < 60 && b < 60) colour = 'green';
+        else if (b > 200 && r < 60 && g < 60) colour = 'blue';
+        rows[colour] += 1;
+        const last = rows.runs.at(-1);
+        if (last && last.colour === colour) last.rows += 1;
+        else rows.runs.push({ colour, from: row, rows: 1 });
+      }
+      return rows;
+    },
+    { base64: png.toString('base64'), column: x }
+  );
+}
+
+test('the tab in front is scrolled top to bottom, joined into one screenshot and put back where it was', async () => {
+  const { page, popup, tabId } = await openPopupFor(`${server.url}/scroll-page`);
+  await popup.uncheck('#includePdf');
+  await popup.check('#includeScreenshot');
+  await page.bringToFront();
+  await page.evaluate(() => window.scrollTo(0, 500));
+  const before = (await popup.evaluate(() => chrome.downloads.search({}))).map((item) => item.id);
+
+  const reply = await popup.evaluate((id) => chrome.runtime.sendMessage({ type: 'keep', tabId: id }), tabId);
+
+  assert.equal(reply.ok, true, reply.error);
+  assert.deepEqual(reply.files, ['page.md', 'meta.json', 'page.html', 'elements.json', 'screenshot.png']);
+  const downloads = (await popup.evaluate(() => chrome.downloads.search({}))).filter((item) => !before.includes(item.id));
+  const png = downloads.map((item) => fs.readFileSync(item.filename)).find((buffer) => buffer.subarray(1, 4).toString() === 'PNG');
+  const ratio = await page.evaluate(() => window.devicePixelRatio);
+  const rows = await colourRows(popup, png, 5);
+  assert.ok(rows.height >= 3200 * ratio, `screenshot covers the whole page, got ${rows.height}px`);
+  assert.ok(Math.abs(rows.red - 40 * ratio) <= 2 * ratio, `the fixed header appears once, got ${rows.red} red rows`);
+  assert.ok(Math.abs(rows.green - 30 * ratio) <= 2 * ratio, `the sticky bar appears once, got ${rows.green} green rows`);
+  const greenRun = rows.runs.findIndex((run) => run.colour === 'green');
+  assert.equal(rows.runs[greenRun - 1].colour, 'other', 'the sticky bar stays where it sits, right under the heading');
+  assert.ok(rows.blue >= 2900 * ratio, `the page body is all there, got ${rows.blue} blue rows in ${JSON.stringify(rows.runs)}`);
+  assert.ok(rows.yellow > 0, 'content loaded by scrolling is in the screenshot');
+  assert.equal(await page.evaluate(() => window.scrollY), 500, 'the page is back where the visitor left it');
+  const styles = await page.evaluate(() => [...document.querySelectorAll('[style]')].map((element) => element.getAttribute('style')).join('|'));
+  assert.ok(!/important/.test(styles), 'every style the capture changed is put back');
 });
 
 const send = (popup, message) => popup.evaluate((body) => chrome.runtime.sendMessage(body), message);

@@ -93,6 +93,20 @@ const ROUTES = {
      </script>`
   ),
   '/tall': page('Tall Page', '<main><h1>Tall Page</h1><div style="height:3000px;background:linear-gradient(#fff,#08c)"></div><p id="end">The end.</p></main>'),
+  // A fixed red header, a sticky green bar and a blue page that loads a yellow block when scrolled to.
+  '/scroll-page': page(
+    'Scroll Page',
+    `<header style="position:fixed;top:0;left:0;right:0;height:40px;background:#f00;z-index:2"></header>
+     <main style="margin:0;padding-top:40px"><h1>Scroll Page</h1>
+     <div style="position:sticky;top:40px;height:30px;background:#0f0"></div>
+     <div style="height:3000px;background:#00f"></div><div id="lazy" style="height:200px"></div><p>The end.</p></main>
+     <script>
+       new IntersectionObserver((entries) => {
+         if (entries[0].isIntersecting) document.getElementById('lazy').style.background = '#ff0';
+       }).observe(document.getElementById('lazy'));
+     </script>`,
+    '<style>body{margin:0}</style>'
+  ),
   '/private/secret': page('Secret', '<main><h1>Secret</h1><p>Robots must not see this.</p></main>'),
   '/search': page('Search', `${NAV}<main><h1>Search</h1><form action="/results" method="get"><label>Find <input name="q"></label> <button>Go</button></form></main>`),
   '/results': page(

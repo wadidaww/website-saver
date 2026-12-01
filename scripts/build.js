@@ -7,6 +7,7 @@
  *   extension/lib/keeper.js             injected by the Chrome extension
  *   extension/lib/layout.js             file naming, loaded by the extension service worker
  *   extension/lib/recording.js          recording timeline, loaded by the extension service worker
+ *   extension/lib/stitch.js             joins scrolled screenshots, loaded by the extension service worker
  *   extension/lib/recorder-agent.js     reports clicks and page changes while recording
  *   userscript/website-keeper.user.js   the Tampermonkey script
  * The outputs are committed so the extension and userscript work without a build step.
@@ -62,6 +63,7 @@ async function buildOutputs() {
   const keeper = await bundle('src/capture/index.js', 'WebsiteKeeper', THIRD_PARTY_BANNER);
   const layout = await bundle('src/shared/layout.js', 'KeeperLayout');
   const recording = await bundle('src/shared/recording.js', 'KeeperRecording');
+  const stitch = await bundle('src/shared/stitch.js', 'KeeperStitch');
   const recorderAgent = await bundle('src/record/agent.js', 'KeeperRecorderAgent');
   const userscriptMain = fs.readFileSync(path.join(ROOT, 'src/userscript/main.js'), 'utf8');
   const userscript = `${USERSCRIPT_HEADER}\n(function () {\n${keeper}\n${userscriptMain}\n})();\n`;
@@ -70,6 +72,7 @@ async function buildOutputs() {
     'extension/lib/keeper.js': keeper,
     'extension/lib/layout.js': layout,
     'extension/lib/recording.js': recording,
+    'extension/lib/stitch.js': stitch,
     'extension/lib/recorder-agent.js': recorderAgent,
     'userscript/website-keeper.user.js': userscript
   };

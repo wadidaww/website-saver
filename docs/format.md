@@ -142,9 +142,11 @@ page cannot run code.
 
 ## `screenshot.png`
 
-The whole page from top to bottom, from the CLI and from the extension. The extension falls back
-to the visible area when the page debugger cannot attach, and stops at about 16,000
-pixels of height. Not produced by the userscript.
+The whole page from top to bottom, from the CLI and from the extension. The extension scrolls the
+page and joins one photo per screen, with fixed and sticky elements shown once at the top, and
+stops at about 32,000 pixels of height. When the tab is not in front it uses the page debugger
+instead (up to about 16,000 pixels), and the visible area when that cannot attach either. Not
+produced by the userscript.
 
 ## `page.pdf`
 

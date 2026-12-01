@@ -1,8 +1,8 @@
 'use strict';
-/* global importScripts, KeeperLayout, WebsiteKeeper */
+/* global importScripts, KeeperLayout, WebsiteKeeper, captureByScrolling */
 /* global startRecording, stopRecording, recordingStatus, isRecordedTab, getRecording, enqueue */
 
-importScripts('lib/layout.js', 'lib/recording.js');
+importScripts('lib/layout.js', 'lib/recording.js', 'lib/stitch.js', 'screenshot.js');
 
 const DEFAULT_OPTIONS = {
   folder: 'website-keeper',
@@ -58,11 +58,12 @@ async function pixelRatio(tabId) {
 }
 
 /**
- * Whole-page screenshot and PDF through the browser's own page debugger. This is the only way an
- * extension can photograph beyond the visible area or print to PDF without scrolling the live page.
+ * Whole-page screenshot and PDF through the browser's own page debugger, without scrolling the
+ * live page. Used for the PDF, and for the screenshot when the tab is not in front (so it cannot be
+ * photographed while scrolling) or scrolling failed.
  * Chrome shows a "started debugging this browser" notice while it is attached.
  */
-async function captureWholePage(tab, options) {
+async function captureWithDebugger(tab, options) {
   const target = { tabId: tab.id };
   const ratio = await pixelRatio(tab.id);
   // While recording, the recorder already holds the debugger on this tab: use it and leave it attached.
@@ -94,23 +95,45 @@ async function captureWholePage(tab, options) {
   }
 }
 
-/** What the page looks like: the whole page, or the visible area when the debugger cannot attach. */
+async function isStillInFront(tab) {
+  const current = await chrome.tabs.get(tab.id).catch(() => null);
+  return Boolean(current && current.active && current.windowId === tab.windowId && current.url === tab.url);
+}
+
+/**
+ * What the page looks like. The screenshot scrolls the page from top to bottom and joins the
+ * screens; when the tab is not in front or that fails, the debugger takes it instead, and when the
+ * debugger cannot attach either, it shows only the visible area.
+ */
 async function captureImages(tab, options) {
-  if (!options.includeScreenshot && !options.includePdf) return {};
-  try {
-    return await captureWholePage(tab, options);
-  } catch (error) {
-    // For example when another debugger refuses to share the tab.
-    console.warn('[website-keeper] whole-page capture failed, using the visible area:', error);
+  const images = {};
+  if (options.includeScreenshot && tab.active) {
+    try {
+      images.screenshot = await captureByScrolling(tab);
+    } catch (error) {
+      console.warn('[website-keeper] scrolling screenshot failed, using the debugger:', error);
+    }
   }
-  // captureVisibleTab photographs whichever tab is in front, so only use it when that is this tab.
-  if (!options.includeScreenshot || !tab.active) return {};
-  try {
-    return { screenshot: await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' }) };
-  } catch (error) {
-    console.warn('[website-keeper] screenshot skipped:', error);
-    return {};
+  const debuggerScreenshot = options.includeScreenshot && !images.screenshot;
+  if (debuggerScreenshot || options.includePdf) {
+    try {
+      Object.assign(images, await captureWithDebugger(tab, { includeScreenshot: debuggerScreenshot, includePdf: options.includePdf }));
+    } catch (error) {
+      // For example when another debugger refuses to share the tab.
+      console.warn('[website-keeper] debugger capture failed:', error);
+    }
   }
+  // captureVisibleTab photographs whichever tab is in front, so only use it when that is still this
+  // tab: scrolling may have failed because the user switched tabs.
+  if (options.includeScreenshot && !images.screenshot && (await isStillInFront(tab))) {
+    try {
+      const shot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+      if (await isStillInFront(tab)) images.screenshot = shot;
+    } catch (error) {
+      console.warn('[website-keeper] screenshot skipped:', error);
+    }
+  }
+  return images;
 }
 
 let offscreenReady = null;

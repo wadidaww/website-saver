@@ -75,11 +75,27 @@ guide wrong.
 ## Whole-page screenshot and PDF in the extension
 
 An extension can photograph only the visible area unless it either scrolls the page and stitches
-the pieces, or uses the page debugger. Scrolling changes the live page, repeats sticky headers and
-cannot make a PDF, so the extension uses the debugger (`Page.captureScreenshot` beyond the viewport
-and `Page.printToPDF`). Chrome does not allow `debugger` as an optional permission, so it is a
-regular one. It is attached only to the tab being kept, for the length of the capture, and the
-extension falls back to the visible area when it cannot attach.
+the pieces, or uses the page debugger.
+
+The screenshot scrolls (`extension/screenshot.js`), because that is what the user asked for and
+what they expect to see: lazy images load on the way, and pages whose layout only fits the window
+(full-height sections, inner widths) look as they do on screen, which `captureBeyondViewport`
+often gets wrong. It goes to the top, takes one `captureVisibleTab` photo per screen at most twice
+a second (Chrome's limit), and joins them on an `OffscreenCanvas` in the service worker
+(`src/shared/stitch.js` plans the joins). Fixed elements are hidden after the first photo and
+sticky ones are set to `position: relative`, which keeps the layout, so headers appear once. Every
+style it sets is inline with `!important`, remembered and put back, and the scroll position is
+restored, even when the capture fails. This is the one place the extension changes the live page,
+and only for the seconds of a keep the user asked for. The capture code in `src/capture/` still
+never touches the page. `captureVisibleTab` photographs whatever tab is in front, so the extension
+checks before and after each photo that the kept tab is still in front at the same address, and
+gives up otherwise.
+
+The PDF uses the debugger (`Page.printToPDF`), and so does the screenshot when the tab is not in
+front or scrolling fails (`Page.captureScreenshot` beyond the viewport). Chrome does not allow
+`debugger` as an optional permission, so it is a regular one. It is attached only to the tab being
+kept, for the length of the capture, and the extension falls back to the visible area when it
+cannot attach.
 
 ## Recording
 
