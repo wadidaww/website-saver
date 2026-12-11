@@ -1,10 +1,12 @@
 'use strict';
-/* global KeeperBatch */
+/* global KeeperBatch, KeeperLayout */
 
 /** The "Keep a list of links" page: takes the list and the settings, then shows the progress. */
 
 const SETTINGS_KEY = 'batchSettings';
 const BATCH_KEY = 'batch';
+// Chrome may stop the extension's worker in the middle of a list. Asking for the status wakes it, and it carries on.
+const WAKE_EVERY_MS = 20000;
 const NUMBER_FIELDS = ['maxWaitSeconds', 'quietSeconds', 'retries', 'pauseSeconds'];
 const CHECKBOXES = ['autoScroll', 'waitForMedia', 'detectSpinners', 'closeTabs', 'allSites'];
 const STATUS_WORDS = {
@@ -89,7 +91,9 @@ function itemRow(item) {
   link.href = item.url;
   link.target = '_blank';
   link.rel = 'noreferrer noopener';
-  link.textContent = item.title ? `${item.title} · ${item.url}` : item.url;
+  // Shown with secret-looking parts of the address hidden, as in the saved files.
+  const shown = KeeperLayout.redactUrl(item.url);
+  link.textContent = item.title ? `${item.title} · ${shown}` : shown;
   head.append(state, link);
   row.append(head);
   const details = [item.detail, ...item.warnings].filter(Boolean);
@@ -151,6 +155,10 @@ links.addEventListener('input', describeList);
 chrome.storage.session.onChanged.addListener((changes) => {
   if (changes[BATCH_KEY]) render(changes[BATCH_KEY].newValue || null);
 });
+
+setInterval(() => {
+  if (!byId('pause').hidden && !byId('progress').hidden) ask('batch-status').catch(() => {});
+}, WAKE_EVERY_MS);
 
 describeList();
 initSettings().catch((error) => showError(error.message));

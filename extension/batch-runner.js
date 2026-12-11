@@ -1,4 +1,4 @@
-/* global KeeperBatch, KeeperReadiness, KeeperReady, keepTab, setBadge, showBadge */
+/* global KeeperBatch, KeeperLayout, KeeperReadiness, KeeperReady, keepTab, setBadge, showBadge */
 
 /**
  * Keeps a list of links, one at a time: open the link in a new tab, wait until the page has really
@@ -28,9 +28,21 @@ const RETRY_STATUS = new Set([408, 425, 429]);
 const ANSWER_TIMEOUT_MS = 8000;
 const KEEP_TIMEOUT_MS = 180000;
 const NO_ANSWER = 'The page stopped answering. It may be showing a dialog.';
+const REST_SLICE_MS = 10000;
 const BADGE_COLOR = '#1f6feb';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Sleep that keeps the service worker alive: Chrome stops a worker that makes no extension call
+ * for about 30 seconds, and a timer alone does not count.
+ */
+async function rest(ms) {
+  for (let left = ms; left > 0; left -= REST_SLICE_MS) {
+    await sleep(Math.min(left, REST_SLICE_MS));
+    await chrome.runtime.getPlatformInfo();
+  }
+}
 
 /** `work`, or a KeepError when it takes longer than `ms`: a page showing a dialog answers nothing. */
 function within(ms, work, message) {
@@ -73,7 +85,7 @@ function onRequest(kind, details) {
     entry.pending.delete(details.requestId);
     if (isMain) entry.main = { statusCode: kind === 'done' ? details.statusCode : 0, error: kind === 'error' ? details.error : '', at: now };
   }
-  entry.lastActivityAt = now;
+  if (!IGNORED_TYPES.has(details.type)) entry.lastActivityAt = now;
 }
 
 // Chrome reports only requests to and from sites the extension was given access to.
@@ -106,9 +118,9 @@ async function getBatch() {
 }
 
 function showProgress(batch) {
-  if (!batch || (batch.status !== 'running' && batch.status !== 'paused')) return;
-  const tally = KeeperBatch.counts(batch);
-  setBadge(`${tally.done}/${tally.total}`.slice(0, 4), BADGE_COLOR);
+  if (isOpen(batch)) setBadge(KeeperBatch.badgeText(batch), BADGE_COLOR);
+  // "Done" shows its own mark for a moment (see finish); a cancelled or cleared list shows nothing.
+  else if (!batch || batch.status === 'cancelled') showBadge('', BADGE_COLOR);
 }
 
 /** Change the record. Changes run one after another, so none is lost. */
@@ -127,7 +139,12 @@ function change(update) {
   return run;
 }
 
-const patchItem = (index, patch) => change((batch) => (batch ? KeeperBatch.updateItem(batch, index, patch) : batch));
+/**
+ * Update one link, but only while its attempt still stands: after a cancel, or once another list
+ * has taken the place of this one, a late result must not be written.
+ */
+const patchItem = (job, patch) =>
+  change((batch) => (isOpen(batch) && batch.id === job.batchId && !job.token.cancelled ? KeeperBatch.updateItem(batch, job.index, patch) : batch));
 
 // ---- Waiting for a page ----------------------------------------------------------------------
 
@@ -137,7 +154,11 @@ let lastProbeError = '';
 async function probe(tabId) {
   const target = { tabId };
   const ask = () =>
-    chrome.scripting.executeScript({ target, func: () => (typeof KeeperReady === 'undefined' ? null : KeeperReady.probe()) });
+    chrome.scripting.executeScript({
+      target,
+      // Not `typeof KeeperReady`: an element with that id would pass for the agent.
+      func: () => (globalThis.KeeperReady && typeof globalThis.KeeperReady.probe === 'function' ? KeeperReady.probe() : null)
+    });
   const read = async () => {
     let [injection] = await ask();
     if (injection && injection.result === null) {
@@ -248,20 +269,23 @@ async function openTab(url, batch) {
   return chrome.tabs.create({ url, active: true, ...inWindow }).catch(() => chrome.tabs.create({ url, active: true }));
 }
 
-async function keepOnce(index, url, batch, token) {
+async function keepOnce(job, url, batch) {
+  const { token } = job;
   const tab = await openTab(url, batch);
   watchTab(tab.id);
   let kept = false;
   try {
-    await patchItem(index, { tabId: tab.id });
+    await patchItem(job, { tabId: tab.id });
     let lastDetail = '';
     const report = async (detail) => {
       if (detail === lastDetail) return;
       lastDetail = detail;
-      await patchItem(index, { status: 'waiting', detail });
+      await patchItem(job, { status: 'waiting', detail });
     };
     const ready = await waitUntilReady(tab.id, batch.settings, token, report);
-    await patchItem(index, { status: 'keeping', detail: 'Saving the files' });
+    ready.warnings.push(...(await checkDestination(tab.id, url, batch.settings)));
+    if (token.cancelled) throw new KeepError('Cancelled.', false);
+    await patchItem(job, { status: 'keeping', detail: 'Saving the files' });
     const saved = await within(KEEP_TIMEOUT_MS, keepTab(tab.id), 'Saving the page took too long.').catch((error) => {
       throw error instanceof KeepError ? error : new KeepError(error.message, true);
     });
@@ -273,6 +297,20 @@ async function keepOnce(index, url, batch, token) {
   }
 }
 
+/**
+ * A link may lead to another site, by a redirect or by the page's own script. Keeping that page
+ * under the link's name would save something the user did not ask for, possibly a page they are
+ * signed in to. So it fails, unless the user chose to follow links to every site.
+ */
+async function checkDestination(tabId, url, settings) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab || !tab.url) throw new KeepError('The tab was closed before the page was kept.', false);
+  if (KeeperBatch.sameSite(url, tab.url)) return [];
+  const { hostname } = new URL(tab.url);
+  if (!settings.allSites) throw new KeepError(`This link led to another site (${hostname}), so it was not kept. Add that address to the list instead.`, false);
+  return [`This link led to another site: ${hostname}.`];
+}
+
 async function hasAccess(url) {
   return chrome.permissions.contains({ origins: [KeeperBatch.sitePatterns(url)[0]] });
 }
@@ -280,18 +318,19 @@ async function hasAccess(url) {
 async function keepItem(index, batch) {
   const { url } = batch.items[index];
   const token = { cancelled: false };
+  const job = { batchId: batch.id, index, token };
   current = token;
   try {
     if (!(await hasAccess(url))) {
-      await patchItem(index, { status: 'failed', detail: 'The extension was not given access to this site.' });
+      await patchItem(job, { status: 'failed', detail: 'The extension was not given access to this site.' });
       return;
     }
     const attempts = batch.settings.retries + 1;
     for (let attempt = batch.items[index].attempts + 1; attempt <= attempts; attempt += 1) {
-      await patchItem(index, { status: 'loading', attempts: attempt, detail: attempt > 1 ? `Attempt ${attempt} of ${attempts}` : 'Opening the page' });
+      await patchItem(job, { status: 'loading', attempts: attempt, detail: attempt > 1 ? `Attempt ${attempt} of ${attempts}` : 'Opening the page' });
       try {
-        const result = await keepOnce(index, url, batch, token);
-        await patchItem(index, {
+        const result = await keepOnce(job, url, batch);
+        await patchItem(job, {
           status: 'kept',
           detail: `Saved ${result.files.length} files to Downloads/${result.directory}`,
           directory: result.directory,
@@ -303,11 +342,11 @@ async function keepItem(index, batch) {
         return;
       } catch (error) {
         if (token.cancelled) return;
-        console.warn(`[website-keeper] ${url}:`, error);
+        console.warn(`[website-keeper] ${KeeperLayout.redactUrl(url)}:`, error);
         const canRetry = error.retry !== false && attempt < attempts;
-        await patchItem(index, { status: canRetry ? 'retrying' : 'failed', detail: canRetry ? `${error.message} Trying again soon.` : error.message, tabId: null });
+        await patchItem(job, { status: canRetry ? 'retrying' : 'failed', detail: canRetry ? `${error.message} Trying again soon.` : error.message, tabId: null });
         if (!canRetry) return;
-        await sleep(RETRY_BASE_MS * attempt);
+        await rest(RETRY_BASE_MS * attempt);
         if (token.cancelled) return;
       }
     }
@@ -338,7 +377,7 @@ async function run() {
       }
       await keepItem(index, batch);
       const after = await getBatch();
-      if (after && after.status === 'running' && KeeperBatch.nextPending(after) !== -1) await sleep(after.settings.pauseSeconds * 1000);
+      if (after && after.status === 'running' && KeeperBatch.nextPending(after) !== -1) await rest(after.settings.pauseSeconds * 1000);
     }
   } catch (error) {
     console.error('[website-keeper] batch stopped:', error);
@@ -346,9 +385,15 @@ async function run() {
   } finally {
     running = false;
   }
+  // A retry or resume that arrived while the loop was on its way out must not be lost.
+  const left = await getBatch();
+  if (left && left.status === 'running' && KeeperBatch.nextPending(left) !== -1) run();
 }
 
-const isOpen = (batch) => Boolean(batch) && (batch.status === 'running' || batch.status === 'paused');
+function isOpen(batch) {
+  return Boolean(batch) && (batch.status === 'running' || batch.status === 'paused');
+}
+
 
 async function start(message, sender) {
   const given = Array.isArray(message.urls) ? message.urls.map(String) : [];

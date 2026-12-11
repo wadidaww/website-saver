@@ -142,13 +142,20 @@ list and would not make `captureVisibleTab` work. The price of asking per site: 
 another site cannot be read (the link fails and says so), and `webRequest` reports only requests
 to and from allowed sites.
 
+**Where a link ends up.** Access adds up over lists and is not taken back, so "allowed" is not the
+same as "asked for in this list". A hostile page in the list could send its tab to another allowed
+site where the user is signed in, and that page would be saved under the hostile link's name.
+Before keeping, the runner therefore compares the tab's final address with the link
+(`sameSite` in `batch.js`: same host, `www` aside) and fails the link on a mismatch. Only the
+"every site" setting, which the user chooses to follow redirects, turns that into a warning.
+
 **When is a page loaded.** `src/shared/readiness.js` is a pure function from samples to
 `wait`, `scroll`, `ready` or `timeout`, so every rule has a unit test with a made-up clock. Four
 times a second the runner gives it:
 
 - the tab status from `chrome.tabs`;
 - requests in progress and time since the last one, counted with `chrome.webRequest` for that tab.
-  Sockets, beacons and media are left out, and a request open longer than `stalePendingMs` is taken
+  Sockets, beacons and media are left out (of the count and of the quiet clock), and a request open longer than `stalePendingMs` is taken
   for a stream or long poll;
 - a report from `src/ready/agent.js` in the page: `readyState`, time since the last DOM mutation
   (children and text only, attribute changes are mostly animation), time since the last resource
@@ -184,6 +191,11 @@ extension's isolated world, so page scripts cannot call it or forge its report. 
 still treated as numbers and short strings: the one string taken from the page (the label of a
 spinner) is cut in the page and again in `updateItem`, and the batch page shows every text with
 `textContent`.
+
+Every write to a link's progress carries the list's id and the attempt's cancel mark, and is
+dropped when the list was cancelled or replaced meanwhile. Rests are slept in slices with an
+extension call between them, and the open batch page asks for the status every 20 seconds, because
+Chrome stops a worker that sits on a bare timer and only an event starts it again.
 
 The progress record lives in `chrome.storage.session`, written through one queue. The batch page
 only reads it and sends commands. When the service worker is stopped mid-list, the next start

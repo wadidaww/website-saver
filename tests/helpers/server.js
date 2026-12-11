@@ -178,6 +178,12 @@ const ROUTES = {
   ),
   // A page that blocks itself with an alert box.
   '/alert': page('Alert Page', '<main><h1>Alert Page</h1></main><script>setTimeout(() => alert("Stop"), 300);</script>'),
+  // A page that reports to its server for ever, as analytics do.
+  '/beacon': page(
+    'Beacon Page',
+    `<main><h1>Beacon Page</h1><p>${FILLER}</p></main>
+     <script>setInterval(() => navigator.sendBeacon('/api/ping', 'alive'), 200);</script>`
+  ),
   '/flaky': page('Flaky Page', '<main><h1>Flaky Page</h1><p>Answers on the second try.</p></main>'),
   // A page that fires trusted-looking events and changes itself with nobody at the keyboard.
   '/forge': page(
@@ -213,9 +219,10 @@ function handle(request, response) {
     setTimeout(() => response.writeHead(200, { 'content-type': 'image/png' }).end(PIXEL), SLOW_MS);
   } else if (pathname === '/flaky' && visits[pathname] === 1) {
     response.writeHead(503, { 'content-type': 'text/html' }).end(page('Busy', '<h1>Try again</h1>'));
-  } else if (pathname === '/away') {
-    // The same site under another name: to the browser, a different site.
-    response.writeHead(302, { location: `http://localhost:${request.socket.localPort}/docs/guide` }).end();
+  } else if (pathname === '/away' || pathname === '/far-away') {
+    // The same server under another name: to the browser, a different site.
+    const host = pathname === '/away' ? 'localhost' : '127.0.0.2';
+    response.writeHead(302, { location: `http://${host}:${request.socket.localPort}/docs/guide` }).end();
   } else if (pathname === '/robots.txt') {
     response.writeHead(200, { 'content-type': 'text/plain' }).end('User-agent: *\nDisallow: /private/\n');
   } else if (pathname === '/old') {
@@ -233,15 +240,27 @@ function handle(request, response) {
   }
 }
 
-/** Start the fixture site on a random local port. Resolves to { url, close }. */
-function startServer() {
+/**
+ * Start the fixture site on a random local port. Resolves to { url, close }.
+ * With `twin`, the site also answers at 127.0.0.2 on the same port (`twinUrl`), as a second site.
+ */
+function startServer({ twin = false } = {}) {
   return new Promise((resolve) => {
     const server = http.createServer(handle);
     server.listen(0, '127.0.0.1', () => {
-      resolve({
-        url: `http://127.0.0.1:${server.address().port}`,
-        close: () => new Promise((done) => server.close(done))
-      });
+      const { port } = server.address();
+      const second = twin ? http.createServer(handle) : null;
+      const ready = () =>
+        resolve({
+          url: `http://127.0.0.1:${port}`,
+          twinUrl: twin ? `http://127.0.0.2:${port}` : null,
+          close: async () => {
+            if (second) await new Promise((done) => second.close(done));
+            await new Promise((done) => server.close(done));
+          }
+        });
+      if (second) second.listen(port, '127.0.0.2', ready);
+      else ready();
     });
   });
 }

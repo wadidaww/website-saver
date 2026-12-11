@@ -73,6 +73,34 @@ test('access is asked for the sites in the list and their www twins, or for ever
   assert.deepEqual(batch.permissionPatterns(urls, true), ['*://*/*']);
 });
 
+test('a site and its www twin are one site, anything else is another', () => {
+  assert.equal(batch.sameSite('https://example.com/a', 'http://www.example.com/b?c'), true);
+  assert.equal(batch.sameSite('https://WWW.example.com/', 'https://example.com/'), true);
+  assert.equal(batch.sameSite('https://example.com/', 'https://mail.example.com/'), false);
+  assert.equal(batch.sameSite('https://example.com/', 'https://example.com.evil.test/'), false);
+  assert.equal(batch.sameSite('http://127.0.0.1:1/', 'http://localhost:1/'), false);
+  assert.equal(batch.sameSite('https://example.com/', 'chrome://settings'), false);
+  assert.equal(batch.sameSite('https://example.com/', undefined), false);
+});
+
+test('host names that could widen an access pattern are refused', () => {
+  const parsed = batch.parseUrlList('https://*/x\nhttps://*.example.com/\nhttps://ex ample.com/');
+
+  assert.deepEqual(parsed.urls.filter((url) => url.includes('*')), []);
+});
+
+test('the toolbar text fits four characters', () => {
+  const record = (total, done) => {
+    let made = batch.createBatch({ id: 1, urls: Array.from({ length: total }, (_, index) => `https://a.test/${index}`), settings: {}, now: 0 });
+    for (let index = 0; index < done; index += 1) made = batch.updateItem(made, index, { status: 'kept' });
+    return made;
+  };
+
+  assert.equal(batch.badgeText(record(10, 3)), '3/10');
+  assert.equal(batch.badgeText(record(500, 12)), '2%');
+  assert.equal(batch.badgeText(record(100, 100)), '100%');
+});
+
 function sample() {
   return batch.createBatch({ id: 1, urls: ['https://a.test/', 'https://b.test/', 'https://c.test/'], settings: { retries: 1 }, now: 1000, pageTabId: 7, windowId: 3 });
 }

@@ -12,15 +12,15 @@ const EXTENSION_SOURCE = path.resolve(__dirname, '../extension');
 
 /**
  * Loads the real extension in Chromium. Chrome's permission question cannot be automated, so the
- * test copy of the manifest already has what a "yes" would give: access to the one site in the
- * lists (the fixture server at 127.0.0.1), and to no other.
+ * test copy of the manifest already has what a "yes" would give: access to the fixture server
+ * under two of its names (127.0.0.1 and localhost, two sites to the browser), and to no other.
  */
 function prepareExtensionCopy(workDir) {
   const target = path.join(workDir, 'extension');
   fs.cpSync(EXTENSION_SOURCE, target, { recursive: true });
   const manifestFile = path.join(target, 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-  fs.writeFileSync(manifestFile, JSON.stringify({ ...manifest, host_permissions: ['*://127.0.0.1/*'] }));
+  fs.writeFileSync(manifestFile, JSON.stringify({ ...manifest, host_permissions: ['*://127.0.0.1/*', '*://localhost/*'] }));
   return target;
 }
 
@@ -30,7 +30,7 @@ let context;
 let extensionId;
 
 test.before(async () => {
-  server = await startServer();
+  server = await startServer({ twin: true });
   workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'keeper-batch-'));
   const extensionDir = prepareExtensionCopy(workDir);
   context = await chromium.launchPersistentContext(path.join(workDir, 'profile'), {
@@ -160,6 +160,10 @@ test('a list can be paused, resumed and cancelled, and cancelled links tried aga
   assert.equal(batch.status, 'cancelled');
   const cancelled = batch.items.filter((item) => item.status === 'cancelled').length;
   assert.ok(cancelled >= 1, 'links not reached are marked as cancelled');
+  // The link in hand when Cancel was pressed must not be left looking busy by a late update.
+  await page.waitForTimeout(1500);
+  batch = (await send(page, { type: 'batch-status' })).batch;
+  assert.ok(batch.items.every((item) => ['kept', 'failed', 'cancelled'].includes(item.status)), JSON.stringify(batch.items.map((item) => item.status)));
 
   await page.click('#retry');
   batch = await finished(page);
@@ -168,15 +172,45 @@ test('a list can be paused, resumed and cancelled, and cancelled links tried aga
 
 test('a link to a site that was not allowed, or that leads to one, fails with the reason', async () => {
   const page = await openBatchPage();
-  const elsewhere = `${server.url.replace('127.0.0.1', 'localhost')}/docs/guide`;
+  const urls = [`${server.twinUrl}/docs/guide`, `${server.url}/far-away`];
 
-  await send(page, { type: 'batch-start', urls: [elsewhere, `${server.url}/away`], settings: { retries: 2, pauseSeconds: 0 } });
+  await send(page, { type: 'batch-start', urls, settings: { retries: 2, pauseSeconds: 0 } });
   const batch = await finished(page);
 
   assert.deepEqual(batch.items.map((item) => item.status), ['failed', 'failed']);
   assert.equal(batch.items[0].detail, 'The extension was not given access to this site.');
   assert.match(batch.items[1].detail, /^This link did not open a page that can be kept\./);
   assert.equal(batch.items[1].attempts, 1);
+});
+
+test('a link that leads to another allowed site is not kept under its name, unless every site was asked for', async () => {
+  const page = await openBatchPage();
+  const before = (await page.evaluate(() => chrome.downloads.search({}))).length;
+
+  await send(page, { type: 'batch-start', urls: [`${server.url}/away`], settings: { retries: 2, pauseSeconds: 0 } });
+  const strict = await finished(page);
+
+  assert.equal(strict.items[0].status, 'failed');
+  assert.equal(strict.items[0].detail, 'This link led to another site (localhost), so it was not kept. Add that address to the list instead.');
+  assert.equal(strict.items[0].attempts, 1);
+  assert.equal((await page.evaluate(() => chrome.downloads.search({}))).length, before, 'nothing of the other site was saved');
+
+  await send(page, { type: 'batch-clear' });
+  await send(page, { type: 'batch-start', urls: [`${server.url}/away`], settings: { allSites: true, pauseSeconds: 0 } });
+  const open = await finished(page);
+
+  assert.equal(open.items[0].status, 'kept');
+  assert.deepEqual(open.items[0].warnings, ['This link led to another site: localhost.']);
+});
+
+test('beacons that fire for ever do not keep a page from counting as loaded', async () => {
+  const page = await openBatchPage({}, false);
+  await keepList(page, ['/beacon']);
+  const batch = await finished(page);
+
+  assert.equal(batch.items[0].status, 'kept');
+  assert.deepEqual(batch.items[0].warnings, []);
+  assert.ok(batch.items[0].waitedMs < 15000, `waited ${batch.items[0].waitedMs} ms`);
 });
 
 test('a page that blocks itself with a dialog fails instead of holding up the list', async () => {

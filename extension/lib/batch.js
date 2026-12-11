@@ -18,6 +18,7 @@ var KeeperBatch = (() => {
       var BARE_ADDRESS = /^(?:localhost|(?:[a-z0-9-]+\.)+[a-z0-9-]{2,})(?::\d{1,5})?(?:[/?#]\S*)?$/i;
       var LOCAL_HOST = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})(?::|\/|$)/i;
       var IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+      var HOSTNAME = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])$/i;
       var DEFAULT_SETTINGS = Object.freeze({
         // Give up waiting for a page after this long.
         maxWaitSeconds: 45,
@@ -79,7 +80,7 @@ var KeeperBatch = (() => {
         try {
           const parsed = new URL(text);
           if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-          if (parsed.username || parsed.password || !parsed.hostname) return null;
+          if (parsed.username || parsed.password || !HOSTNAME.test(parsed.hostname)) return null;
           return parsed;
         } catch {
           return null;
@@ -123,6 +124,19 @@ var KeeperBatch = (() => {
         if (IPV4.test(hostname) || hostname.startsWith("[") || !hostname.includes(".")) return [`*://${hostname}/*`];
         const twin = hostname.startsWith("www.") ? hostname.slice(4) : `www.${hostname}`;
         return [`*://${hostname}/*`, `*://${twin}/*`];
+      }
+      function sameSite(first, second) {
+        const bare = (url) => new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+        try {
+          return bare(first) === bare(second);
+        } catch {
+          return false;
+        }
+      }
+      function badgeText(batch) {
+        const tally = counts(batch);
+        const text = `${tally.done}/${tally.total}`;
+        return text.length <= 4 ? text : `${Math.floor(tally.done / Math.max(1, tally.total) * 100)}%`;
       }
       function permissionPatterns(urls, allSites) {
         if (allSites) return ["*://*/*"];
@@ -215,6 +229,8 @@ var KeeperBatch = (() => {
         parseUrlList,
         sitePatterns,
         permissionPatterns,
+        sameSite,
+        badgeText,
         createBatch,
         updateItem,
         nextPending,

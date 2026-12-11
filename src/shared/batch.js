@@ -11,6 +11,7 @@ const URL_IN_TEXT = /https?:\/\/[^\s<>"'`]+/gi;
 const BARE_ADDRESS = /^(?:localhost|(?:[a-z0-9-]+\.)+[a-z0-9-]{2,})(?::\d{1,5})?(?:[/?#]\S*)?$/i;
 const LOCAL_HOST = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})(?::|\/|$)/i;
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const HOSTNAME = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])$/i;
 
 const DEFAULT_SETTINGS = Object.freeze({
   // Give up waiting for a page after this long.
@@ -83,7 +84,7 @@ function toHttpUrl(text) {
     const parsed = new URL(text);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
     // An address with a name and password in it would end up in the saved files.
-    if (parsed.username || parsed.password || !parsed.hostname) return null;
+    if (parsed.username || parsed.password || !HOSTNAME.test(parsed.hostname)) return null;
     return parsed;
   } catch {
     return null;
@@ -140,6 +141,23 @@ function sitePatterns(url) {
   if (IPV4.test(hostname) || hostname.startsWith('[') || !hostname.includes('.')) return [`*://${hostname}/*`];
   const twin = hostname.startsWith('www.') ? hostname.slice(4) : `www.${hostname}`;
   return [`*://${hostname}/*`, `*://${twin}/*`];
+}
+
+/** True when both addresses are on the same site, counting a site and its www twin as one. */
+function sameSite(first, second) {
+  const bare = (url) => new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+  try {
+    return bare(first) === bare(second);
+  } catch {
+    return false;
+  }
+}
+
+/** Short text for the toolbar icon, which fits four characters. */
+function badgeText(batch) {
+  const tally = counts(batch);
+  const text = `${tally.done}/${tally.total}`;
+  return text.length <= 4 ? text : `${Math.floor((tally.done / Math.max(1, tally.total)) * 100)}%`;
 }
 
 function permissionPatterns(urls, allSites) {
@@ -251,6 +269,8 @@ module.exports = {
   parseUrlList,
   sitePatterns,
   permissionPatterns,
+  sameSite,
+  badgeText,
   createBatch,
   updateItem,
   nextPending,

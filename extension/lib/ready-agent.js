@@ -12,7 +12,6 @@ var KeeperReady = (() => {
   // src/ready/agent.js
   var require_agent = __commonJS({
     "src/ready/agent.js"(exports, module) {
-      var STATE_KEY = "__websiteKeeperReady";
       var MAX_CHECKED = 300;
       var MAX_IMAGES = 3e3;
       var MAX_SCROLL_CANDIDATES = 4e3;
@@ -36,6 +35,7 @@ var KeeperReady = (() => {
         '[class*="animate-pulse"]'
       ].join(",");
       var CONTENT_SELECTOR = "img, svg, canvas, video, iframe, object, embed, input, button, select, textarea";
+      var IGNORED_INITIATORS = /* @__PURE__ */ new Set(["beacon", "video", "audio", "track", "ping"]);
       var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       function install() {
         const state = {
@@ -51,6 +51,7 @@ var KeeperReady = (() => {
         try {
           const resources = new PerformanceObserver((list) => {
             for (const entry of list.getEntries()) {
+              if (IGNORED_INITIATORS.has(entry.initiatorType)) continue;
               if (state.lastResourceAt == null || entry.responseEnd > state.lastResourceAt) state.lastResourceAt = entry.responseEnd;
             }
           });
@@ -59,9 +60,10 @@ var KeeperReady = (() => {
         }
         return state;
       }
+      var installed = null;
       function getState() {
-        if (!globalThis[STATE_KEY]) globalThis[STATE_KEY] = install();
-        return globalThis[STATE_KEY];
+        if (!installed) installed = install();
+        return installed;
       }
       function isShown(element) {
         if (!element.isConnected || element.getClientRects().length === 0) return false;

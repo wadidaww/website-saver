@@ -9,7 +9,6 @@
  * the scroll position and the one style it sets are put back afterwards.
  */
 
-const STATE_KEY = '__websiteKeeperReady';
 const MAX_CHECKED = 300;
 const MAX_IMAGES = 3000;
 const MAX_SCROLL_CANDIDATES = 4000;
@@ -36,6 +35,9 @@ const BUSY_SELECTOR = [
 ].join(',');
 const CONTENT_SELECTOR = 'img, svg, canvas, video, iframe, object, embed, input, button, select, textarea';
 
+// Not part of loading a page: beacons fire for ever and media keeps streaming.
+const IGNORED_INITIATORS = new Set(['beacon', 'video', 'audio', 'track', 'ping']);
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function install() {
@@ -53,6 +55,7 @@ function install() {
   try {
     const resources = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
+        if (IGNORED_INITIATORS.has(entry.initiatorType)) continue;
         if (state.lastResourceAt == null || entry.responseEnd > state.lastResourceAt) state.lastResourceAt = entry.responseEnd;
       }
     });
@@ -63,9 +66,12 @@ function install() {
   return state;
 }
 
+// Kept in this script, not on the window: the page could plant a look-alike there with an element id.
+let installed = null;
+
 function getState() {
-  if (!globalThis[STATE_KEY]) globalThis[STATE_KEY] = install();
-  return globalThis[STATE_KEY];
+  if (!installed) installed = install();
+  return installed;
 }
 
 function isShown(element) {

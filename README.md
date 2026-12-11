@@ -139,10 +139,13 @@ Notes:
   scrolling.
 - Network errors and server errors (5xx, 408, 429) are tried again, with a longer rest each time.
   Missing pages (404), downloads and closed tabs are not.
-- Chrome asks for access to the sites in your list and their `www` twins only. A link that
-  redirects to a different site then fails with that reason, and requests the page makes to other
-  sites are not counted while waiting (the other signs still are). Tick **Ask for access to every
-  site** to lift both limits. You can take access away again on the extension's details page.
+- Chrome asks for access to the sites in your list and their `www` twins only. A link that leads
+  to a different site, by a redirect or by the page's own script, is not kept and says so: a page
+  must not be able to send the keeper to another site you are signed in to. Requests the page
+  makes to other sites are also not counted while waiting (the other signs still are). Tick **Ask
+  for access to every site** to follow links wherever they lead (the link then carries a note
+  naming the site) and to count every request. Access stays until you take it away on the
+  extension's details page.
 - If Chrome stops the extension in the middle of a list, the list carries on by itself when the
   extension wakes up. Closing the browser ends it.
 
