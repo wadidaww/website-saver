@@ -123,6 +123,62 @@ const ROUTES = {
        });
      </script>`
   ),
+  // An app that draws nothing until a slow answer arrives, long after the load event.
+  '/slow-app': page(
+    'Slow App',
+    `<div id="root"><div class="spinner" style="width:40px;height:40px;background:#888"></div></div>
+     <script>
+       setTimeout(async () => {
+         const answer = await (await fetch('/api/slow')).json();
+         const main = document.createElement('main');
+         main.innerHTML = '<h1>Slow App</h1><p>' + answer.text + '</p>';
+         document.getElementById('root').replaceChildren(main);
+       }, 400);
+     </script>`
+  ),
+  // Content and an image that load only when scrolled to.
+  '/lazy': page(
+    'Lazy Page',
+    `<main><h1>Lazy Page</h1><p>${FILLER}</p><div style="height:4000px"></div>
+     <section id="late"></section><img id="pic" loading="lazy" src="/img/slow.png" width="50" height="50" alt="Late picture"></main>
+     <script>
+       new IntersectionObserver(async (entries, observer) => {
+         if (!entries[0].isIntersecting) return;
+         observer.disconnect();
+         const answer = await (await fetch('/api/slow')).json();
+         document.getElementById('late').textContent = 'LAZY SECTION: ' + answer.text;
+       }).observe(document.getElementById('late'));
+     </script>`
+  ),
+  // A page that never stops asking its server and never stops changing.
+  '/restless': page(
+    'Restless Page',
+    `<main><h1>Restless Page</h1><p>${FILLER}</p><ul id="feed"></ul></main>
+     <script>
+       setInterval(async () => {
+         await fetch('/api/ping');
+         const line = document.createElement('li');
+         line.textContent = 'update ' + Date.now() + ' ' + 'x'.repeat(400);
+         document.getElementById('feed').append(line);
+       }, 150);
+     </script>`
+  ),
+  // A carousel: it changes for ever, but only in place.
+  '/carousel': page(
+    'Carousel Page',
+    `<main><h1>Carousel Page</h1><p>${FILLER}</p><div id="slide">Slide 0</div></main>
+     <script>
+       let slide = 0;
+       setInterval(() => {
+         const next = document.createElement('span');
+         next.textContent = 'Slide ' + (++slide % 3);
+         document.getElementById('slide').replaceChildren(next);
+       }, 200);
+     </script>`
+  ),
+  // A page that blocks itself with an alert box.
+  '/alert': page('Alert Page', '<main><h1>Alert Page</h1></main><script>setTimeout(() => alert("Stop"), 300);</script>'),
+  '/flaky': page('Flaky Page', '<main><h1>Flaky Page</h1><p>Answers on the second try.</p></main>'),
   // A page that fires trusted-looking events and changes itself with nobody at the keyboard.
   '/forge': page(
     'Forge',
@@ -141,9 +197,26 @@ const ROUTES = {
   )
 };
 
+// A 1x1 transparent PNG.
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const SLOW_MS = 1200;
+const visits = {};
+
 function handle(request, response) {
   const { pathname } = new URL(request.url, 'http://fixture');
-  if (pathname === '/robots.txt') {
+  visits[pathname] = (visits[pathname] || 0) + 1;
+  if (pathname === '/api/slow') {
+    setTimeout(() => response.writeHead(200, { 'content-type': 'application/json' }).end('{"text":"SLOW ANSWER ARRIVED"}'), SLOW_MS);
+  } else if (pathname === '/api/ping') {
+    response.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+  } else if (pathname === '/img/slow.png') {
+    setTimeout(() => response.writeHead(200, { 'content-type': 'image/png' }).end(PIXEL), SLOW_MS);
+  } else if (pathname === '/flaky' && visits[pathname] === 1) {
+    response.writeHead(503, { 'content-type': 'text/html' }).end(page('Busy', '<h1>Try again</h1>'));
+  } else if (pathname === '/away') {
+    // The same site under another name: to the browser, a different site.
+    response.writeHead(302, { location: `http://localhost:${request.socket.localPort}/docs/guide` }).end();
+  } else if (pathname === '/robots.txt') {
     response.writeHead(200, { 'content-type': 'text/plain' }).end('User-agent: *\nDisallow: /private/\n');
   } else if (pathname === '/old') {
     response.writeHead(302, { location: '/docs/guide' }).end();

@@ -9,6 +9,9 @@
  *   extension/lib/recording.js          recording timeline, loaded by the extension service worker
  *   extension/lib/stitch.js             joins scrolled screenshots, loaded by the extension service worker
  *   extension/lib/recorder-agent.js     reports clicks and page changes while recording
+ *   extension/lib/batch.js              link lists and their progress, loaded by the service worker and the batch page
+ *   extension/lib/readiness.js          decides when a page has finished loading, loaded by the service worker
+ *   extension/lib/ready-agent.js        reports how far a page has loaded and scrolls it, while keeping a list
  *   userscript/website-keeper.user.js   the Tampermonkey script
  * The outputs are committed so the extension and userscript work without a build step.
  */
@@ -65,6 +68,9 @@ async function buildOutputs() {
   const recording = await bundle('src/shared/recording.js', 'KeeperRecording');
   const stitch = await bundle('src/shared/stitch.js', 'KeeperStitch');
   const recorderAgent = await bundle('src/record/agent.js', 'KeeperRecorderAgent');
+  const batch = await bundle('src/shared/batch.js', 'KeeperBatch');
+  const readiness = await bundle('src/shared/readiness.js', 'KeeperReadiness');
+  const readyAgent = await bundle('src/ready/agent.js', 'KeeperReady');
   const userscriptMain = fs.readFileSync(path.join(ROOT, 'src/userscript/main.js'), 'utf8');
   const userscript = `${USERSCRIPT_HEADER}\n(function () {\n${keeper}\n${userscriptMain}\n})();\n`;
   return {
@@ -74,6 +80,9 @@ async function buildOutputs() {
     'extension/lib/recording.js': recording,
     'extension/lib/stitch.js': stitch,
     'extension/lib/recorder-agent.js': recorderAgent,
+    'extension/lib/batch.js': batch,
+    'extension/lib/readiness.js': readiness,
+    'extension/lib/ready-agent.js': readyAgent,
     'userscript/website-keeper.user.js': userscript
   };
 }

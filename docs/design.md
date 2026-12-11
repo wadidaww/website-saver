@@ -40,6 +40,7 @@ is plain files with predictable names, sized and labelled so an assistant can de
 | `cli/` | `save`, `crawl`, `unpack`, `index`, `combine`, `analyze`. Breadth-first crawl with robots.txt, depth, page and scope limits |
 | `cli/lib/guide.js`, `cli/lib/analyze.js` | The AI guide. `guide.js` is pure: prompt, answer schema, joining the answer to the capture, Markdown. `analyze.js` reads the page folder and calls the Claude API |
 | `src/record/agent.js`, `extension/recorder.js`, `src/shared/recording.js` | Recording. The agent runs in each recorded page and reports what the user did, the recorder keeps the timeline and snapshots, `recording.js` is the pure format and Markdown |
+| `src/shared/batch.js`, `src/shared/readiness.js`, `src/ready/agent.js`, `extension/batch-runner.js` | Keeping a list of links. `batch.js` is the pure list, settings and progress record, `readiness.js` the pure decision "has this page finished loading", the agent reports from inside the page and scrolls it, the runner opens the tabs and keeps them |
 | `userscript/` | Tampermonkey menu commands for Markdown and bundle download |
 
 Readability and Turndown were adopted rather than hand-written: both are maintained, permissively
@@ -125,3 +126,66 @@ bar tells the user plainly that recording is on.
 - Snapshots are written as they are taken, the timeline when the recording stops. The timeline is
   dropped only after it is saved. Every text from a page is escaped in `recording.md`, because an
   AI will read it.
+
+## Keeping a list of links
+
+The runner (`extension/batch-runner.js`) opens one link at a time in a new tab in front, waits for
+the page, calls the same `keepTab` as the Keep button, and closes the tab. One at a time and in
+front, because a background tab does not paint: its IntersectionObservers never fire, its timers
+are slowed, and `captureVisibleTab` cannot photograph it.
+
+**Access.** The Keep button works through `activeTab`, which a tab the extension opened does not
+have. So the list page asks for optional host access, at the click that starts the list, for the
+sites in the list and their `www` twins, or for every site when the user ticks that. Recording
+uses the debugger to avoid host access; here that would keep the debugging bar up for the whole
+list and would not make `captureVisibleTab` work. The price of asking per site: a redirect to
+another site cannot be read (the link fails and says so), and `webRequest` reports only requests
+to and from allowed sites.
+
+**When is a page loaded.** `src/shared/readiness.js` is a pure function from samples to
+`wait`, `scroll`, `ready` or `timeout`, so every rule has a unit test with a made-up clock. Four
+times a second the runner gives it:
+
+- the tab status from `chrome.tabs`;
+- requests in progress and time since the last one, counted with `chrome.webRequest` for that tab.
+  Sockets, beacons and media are left out, and a request open longer than `stalePendingMs` is taken
+  for a stream or long poll;
+- a report from `src/ready/agent.js` in the page: `readyState`, time since the last DOM mutation
+  (children and text only, attribute changes are mostly animation), time since the last resource
+  finished (`PerformanceObserver`, which also sees requests to sites `webRequest` may not report),
+  element count, text length and page height, font loading, images in progress, visible spinners
+  and skeletons, and whether the page is blank.
+
+The rules, and why:
+
+- *All signals at once.* "No requests" alone is wrong for an app that waits 400 ms before its first
+  fetch, "DOM quiet" alone is wrong while a slow answer is on its way.
+- *Steady pages.* A carousel or clock mutates for ever. If element count, text length and height
+  stayed within 1% for three quiet times, mutations stop counting.
+- *Hints have a limit.* Spinner detection goes by class names and ARIA, and a page may show such an
+  element for ever. Spinners and blankness hold a page only while nothing else is loading, for ten
+  seconds, once per document.
+- *Scroll, then settle again.* When everything is quiet the agent scrolls to the bottom and back
+  (the window, or the largest scrolling panel when the window does not scroll), waiting at the
+  bottom for an endless list to grow, within limits. The page must then be quiet once more. A page
+  that never goes quiet is scrolled anyway half way through the wait.
+- *A new document starts over.* The agent's state dies with its document, so a redirect done by
+  script shows up as a new document id and the checks restart; the longest wait does not.
+- *The longest wait ends it.* The page is kept with a warning naming what was still loading, or
+  failed, as the user chose.
+
+Failures are sorted by whether trying again can help: network errors and 5xx/408/429 answers are
+retried with a growing rest, while 4xx answers, downloads, closed tabs and missing access are not.
+The answer code and network error come from the main-frame request in `webRequest`.
+
+Like the scrolling screenshot, the agent changes the live page only by scrolling it, and puts the
+position and the one style it sets back. It never reads a field's value. It runs in the
+extension's isolated world, so page scripts cannot call it or forge its report. Its report is
+still treated as numbers and short strings: the one string taken from the page (the label of a
+spinner) is cut in the page and again in `updateItem`, and the batch page shows every text with
+`textContent`.
+
+The progress record lives in `chrome.storage.session`, written through one queue. The batch page
+only reads it and sends commands. When the service worker is stopped mid-list, the next start
+closes the tab left behind and puts the interrupted link back in the queue, unless its attempts are
+used up, so a page that crashes the worker cannot loop for ever.
