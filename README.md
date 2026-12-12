@@ -45,7 +45,8 @@ HTML, elements or screenshot, add a PDF, and choose how the Markdown is made.
 
 Notes:
 
-- The extension only touches a page when you ask it to.
+- The extension only touches a page when you ask it to. It has no access to any site until you
+  click it on a page, or allow the sites of a list of links.
 - The screenshot covers the whole page, top to bottom. Like you would, the extension jumps to the
   top, photographs the screen, scrolls down one screen at a time to the bottom and joins the photos
   into one image, then puts the page back where you left it. Fixed headers, cookie bars and sticky
@@ -98,6 +99,55 @@ Notes:
 - A recording stops taking snapshots after 300, and stops listing steps after 2,000.
 - If saving fails when you press Stop, the recording is kept: press **Stop recording** again.
 - Only regular `http` and `https` pages can be recorded.
+
+### Keep a list of links
+
+Press **Keep a list of links…** in the popup. A page opens where you paste links, one per line
+(links inside sentences or Markdown lists are found too, and `example.com/docs` works without
+`https://`). Press **Keep these links** and allow access to the sites when Chrome asks. The
+extension then opens each link in a new tab, waits until the page has finished loading, keeps it
+exactly as **Keep this page** would, closes the tab and goes on to the next. The page shows the
+progress and, for every link, whether it was kept, what it is waiting for, or why it failed. You
+can pause, resume, cancel, and try the failed links again. Up to 500 links per list.
+
+"Finished loading" is decided from several signs together, because the browser's own "loaded"
+comes long before an app has drawn its content:
+
+- the browser reports the document and its resources as loaded;
+- no request is in progress, and none finished within the quiet time (sockets, beacons, video
+  streams and requests open for more than ten seconds are not counted);
+- the page has stopped changing for the quiet time, or only changes in place like a carousel;
+- web fonts and the images that have started loading are done;
+- no spinner, skeleton placeholder or busy mark (`aria-busy`, progress bars, class names such as
+  `spinner`, `skeleton`, `loading`) is showing, and the page is not blank;
+- the page was scrolled to the bottom and back once, so content that loads on scrolling is there,
+  and everything above holds again afterwards. Apps that scroll inside a panel are handled, and an
+  endless feed is followed for at most 40 screens.
+
+A spinner or a blank page on its own holds a page for ten seconds at most, and everything ends
+after the longest wait (45 seconds unless you change it). The page is then kept as it is, with a
+warning that says what was still loading, or marked as failed if you prefer.
+
+Under **Loading and retry settings** you can change the longest wait, the quiet time, the number
+of extra attempts, the rest between links, what happens when the wait runs out, and switch off
+scrolling, waiting for images and fonts, spinner detection, or closing the tabs.
+
+Notes:
+
+- Leave the browser window alone while a list is kept. Each page has to be in front: a tab in the
+  background does not load what appears on scrolling, and its screenshot cannot be taken by
+  scrolling.
+- Network errors and server errors (5xx, 408, 429) are tried again, with a longer rest each time.
+  Missing pages (404), downloads and closed tabs are not.
+- Chrome asks for access to the sites in your list and their `www` twins only. A link that leads
+  to a different site, by a redirect or by the page's own script, is not kept and says so: a page
+  must not be able to send the keeper to another site you are signed in to. Requests the page
+  makes to other sites are also not counted while waiting (the other signs still are). Tick **Ask
+  for access to every site** to follow links wherever they lead (the link then carries a note
+  naming the site) and to count every request. Access stays until you take it away on the
+  extension's details page.
+- If Chrome stops the extension in the middle of a list, the list carries on by itself when the
+  extension wakes up. Closing the browser ends it.
 
 ## CLI
 
@@ -206,7 +256,8 @@ Install [Tampermonkey](https://www.tampermonkey.net/), then open
 
 Capture reads the page as rendered in your browser, so anything visible on a logged-in page ends up
 in the saved files. A recording does the same for every page you visit while it runs, so stop it
-before opening anything you do not want kept. Typed form values are never read. Input values, CSRF and token meta tags,
+before opening anything you do not want kept. A list of links is opened in your own browser, signed in as you are,
+so each page is kept as you would see it. Typed form values are never read. Input values, CSRF and token meta tags,
 scripts, frames and inline event handlers are removed from `page.html`, and secret-looking values
 in the page address (such as `?token=`) are replaced with `REDACTED`. Tokens that appear in the
 page's own text or links are kept as they are, so review a kept page before sharing it. Nothing is

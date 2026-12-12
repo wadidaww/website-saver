@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keep a list of links · Website Keeper</title>
+  <link rel="stylesheet" href="batch.css">
+</head>
+<body>
+  <main>
+    <h1>Keep a list of links</h1>
+    <p class="lead">Paste links below. Each one is opened in a new tab, given time to load completely, kept, and closed
+      again. What is saved for each page follows the “What to keep” choices in the toolbar popup.</p>
+
+    <section id="compose">
+      <label for="links">Links, one per line</label>
+      <textarea id="links" rows="9" spellcheck="false" placeholder="https://example.com/pricing&#10;https://example.com/docs/start&#10;example.org/blog"></textarea>
+      <p id="found" class="hint" role="status" aria-live="polite"></p>
+
+      <details id="settings">
+        <summary>Loading and retry settings</summary>
+        <div class="grid">
+          <label>Longest wait for one page (seconds)
+            <input type="number" id="maxWaitSeconds" min="5" max="600" step="1"></label>
+          <label>Quiet time before a page counts as loaded (seconds)
+            <input type="number" id="quietSeconds" min="0.2" max="30" step="0.1"></label>
+          <label>Extra attempts when a link fails
+            <input type="number" id="retries" min="0" max="5" step="1"></label>
+          <label>Rest between links (seconds)
+            <input type="number" id="pauseSeconds" min="0" max="60" step="0.5"></label>
+          <label>When the longest wait runs out
+            <select id="onTimeout">
+              <option value="keep">Keep the page as it is, with a warning</option>
+              <option value="fail">Mark the link as failed</option>
+            </select></label>
+        </div>
+        <label><input type="checkbox" id="autoScroll"> Scroll each page to the bottom first, to load what appears on scrolling</label>
+        <label><input type="checkbox" id="waitForMedia"> Wait for images and fonts</label>
+        <label><input type="checkbox" id="detectSpinners"> Wait while a spinner, a placeholder or a blank page is showing</label>
+        <label><input type="checkbox" id="closeTabs"> Close each tab after its page is kept</label>
+        <label><input type="checkbox" id="allSites"> Ask for access to every site, not only the sites in the list</label>
+        <p class="hint">Chrome asks you to allow the extension to read the sites in your list. Without “every site”, a link
+          that redirects to a site outside the list fails, and requests to other sites are not counted while waiting.</p>
+      </details>
+
+      <div class="actions">
+        <button id="start" class="primary" type="button">Keep these links</button>
+      </div>
+    </section>
+
+    <section id="progress" hidden>
+      <h2 id="headline" role="status" aria-live="polite"></h2>
+      <progress id="bar" value="0" max="1"></progress>
+      <p id="note" class="hint"></p>
+      <div class="actions">
+        <button id="pause" type="button">Pause</button>
+        <button id="resume" class="primary" type="button">Resume</button>
+        <button id="cancel" type="button">Cancel</button>
+        <button id="retry" type="button">Try the failed links again</button>
+        <button id="clear" type="button">Start a new list</button>
+      </div>
+      <ol id="items"></ol>
+    </section>
+
+    <p id="error" class="error" role="alert"></p>
+  </main>
+  <script src="lib/layout.js"></script>
+  <script src="lib/batch.js"></script>
+  <script src="batch-page.js"></script>
+</body>
+</html>

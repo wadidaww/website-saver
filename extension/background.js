@@ -1,8 +1,8 @@
 'use strict';
 /* global importScripts, KeeperLayout, WebsiteKeeper, captureByScrolling */
-/* global startRecording, stopRecording, recordingStatus, isRecordedTab, getRecording, enqueue */
+/* global startRecording, stopRecording, recordingStatus, isRecordedTab, getRecording, enqueue, KeeperBatchRunner */
 
-importScripts('lib/layout.js', 'lib/recording.js', 'lib/stitch.js', 'screenshot.js');
+importScripts('lib/layout.js', 'lib/recording.js', 'lib/stitch.js', 'lib/batch.js', 'lib/readiness.js', 'screenshot.js');
 
 const DEFAULT_OPTIONS = {
   folder: 'website-keeper',
@@ -247,7 +247,14 @@ const HANDLERS = {
   markdown: markdownForTab,
   'record-start': (tabId) => enqueue(() => startRecording(tabId)),
   'record-stop': () => enqueue(() => stopRecording()),
-  'record-status': () => recordingStatus()
+  'record-status': () => recordingStatus(),
+  'batch-start': (tabId, message, sender) => KeeperBatchRunner.start(message, sender),
+  'batch-pause': () => KeeperBatchRunner.pause(),
+  'batch-resume': () => KeeperBatchRunner.resume(),
+  'batch-cancel': () => KeeperBatchRunner.cancel(),
+  'batch-retry': () => KeeperBatchRunner.retry(),
+  'batch-clear': () => KeeperBatchRunner.clear(),
+  'batch-status': () => KeeperBatchRunner.status()
 };
 const NEEDS_TAB = ['keep', 'markdown', 'record-start'];
 
@@ -257,14 +264,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!fromExtensionPage || !message || message.target === 'offscreen') return false;
   const handler = HANDLERS[message.type];
   if (!handler || (NEEDS_TAB.includes(message.type) && !Number.isInteger(message.tabId))) return false;
-  handler(message.tabId)
+  handler(message.tabId, message, sender)
     .then((result) => {
       if (message.type === 'keep') showBadge('OK', '#1a7f37');
       sendResponse({ ok: true, ...result });
     })
     .catch((error) => {
       console.error('[website-keeper]', error);
-      showBadge('!', '#cf222e');
+      if (!message.type.startsWith('batch-')) showBadge('!', '#cf222e');
       sendResponse({ ok: false, error: error.message });
     });
   return true;
@@ -282,5 +289,5 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
   }
 });
 
-// Loaded last: the recorder uses the helpers above.
-importScripts('recorder.js');
+// Loaded last: the recorder and the batch runner use the helpers above.
+importScripts('recorder.js', 'batch-runner.js');

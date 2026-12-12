@@ -71,6 +71,11 @@ recordButton.addEventListener('click', () =>
   })
 );
 
+document.getElementById('batch').addEventListener('click', async () => {
+  await chrome.tabs.create({ url: chrome.runtime.getURL('batch.html') });
+  window.close();
+});
+
 async function initRecording() {
   const status = showRecording(await ask('record-status'));
   if (status.recording) setStatus(`Recording: ${status.steps} steps so far.`);
