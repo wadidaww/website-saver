@@ -282,3 +282,9 @@ npm run lint
 The files in `dist/`, `extension/lib/` and `userscript/` are build outputs. They are committed so
 the extension and userscript work straight from a clone, and a test fails if they go stale.
 See [docs/design.md](docs/design.md) for how the project is put together.
+
+## License
+
+website-keeper is released under the [MIT License](LICENSE). The capture script bundles
+@mozilla/readability (Apache-2.0) and turndown with its GFM plugin (MIT); see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSES/](LICENSES/).

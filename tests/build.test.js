@@ -19,3 +19,11 @@ test('the extension version matches package.json', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'extension/manifest.json'), 'utf8'));
   assert.equal(manifest.version, require('../package.json').version);
 });
+
+test('the extension folder carries the licence of every bundled library', () => {
+  const licences = fs.readFileSync(path.join(ROOT, 'extension/LICENSES.txt'), 'utf8');
+  for (const name of ['website-keeper', '@mozilla/readability', 'turndown', 'turndown-plugin-gfm']) {
+    assert.match(licences, new RegExp(`^${name.replace(/[/.]/g, '\\$&')}$`, 'm'), `${name} is missing`);
+  }
+  assert.match(licences, /TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION/);
+});
